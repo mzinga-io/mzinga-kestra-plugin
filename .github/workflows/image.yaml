@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths: ["image/**", ".github/workflows/image.yaml", "GitVersion.yml"]
-  # Test only, publishes nothing. The "Update Kestra" workflow starts it on its branch.
+  # Test only, publishes nothing.
   workflow_dispatch:
 
 permissions:

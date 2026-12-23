@@ -4,7 +4,7 @@
 
 | Part | What | Status |
 |---|---|---|
-| [`image/`](image/) | `ghcr.io/mzinga-io/mzinga-kestra`: Kestra's official `slim` image with a fixed set of plugins | in development |
+| [`image/`](image/) | `ghcr.io/mzinga-io/mzinga-kestra`: Kestra's official `slim` image with a fixed set of plugins | released, not used by Mzinga yet |
 | Mzinga plugin for Kestra | A Kestra task that writes to a Mzinga collection. Also for people who run their own Kestra | not started |
 
 ## The image
@@ -31,15 +31,15 @@ It runs as user 1000 and works with a read-only file system. Then `/tmp`, `/home
 
 ```bash
 cd image
-./update.sh                          # newest Kestra 2.0.x and matching plugins
-./lock.sh > new && mv new plugins.lock   # after a change in plugins.txt
+./lock.sh > new.lock && mv new.lock plugins.lock   # after a change in plugins.txt
 docker build -t mzinga-kestra:local .
-test/smoke.sh mzinga-kestra:local    # starts it and runs one flow per plugin
+test/smoke.sh mzinga-kestra:local   # starts it and runs one flow per plugin
 ```
 
 - **A new plugin** needs a pipeline in Mzinga that uses it, and a flow in `smoke.sh`.
 - **Licences:** the build fails when a bundled library is not open source or doesn't say. Remove the library, or check it and add it to [`licences-checked.txt`](image/licences-checked.txt).
-- **Weekly,** a workflow opens a pull request when there is a new Kestra 2.0 release or a new plugin version.
+- **Kestra updates:** Dependabot opens a pull request for each new 2.0 release.
+- **Plugin updates:** a weekly workflow opens an issue when Kestra lists newer compatible versions.
 - **Releases:** every merge to `main` that changes the image publishes a new version. There is no `latest` tag.
 
 ## Licence
