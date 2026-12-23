@@ -4,7 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths: ["image/**", ".github/workflows/image.yaml", "GitVersion.yml"]
+    # Only changes of the image itself publish a new version.
+    paths: ["image/**", "!image/report-plugin-updates.sh", "!image/test/**", "!image/licences*"]
   # Test only, publishes nothing.
   workflow_dispatch:
 
