@@ -53,7 +53,7 @@ jobs:
           docker rm copy
 
       # The runner's Python 3.12 refuses Kestra's archive, which lists some files twice.
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
 
