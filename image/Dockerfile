@@ -22,7 +22,17 @@ RUN set -e; for f in /plugins/*__plugin-kafka__*.jar; do \
 
 # Kestra 2.0 is the long-term support line. For a new version: change tag and digest here,
 # then run ./lock.sh.
-FROM kestra/kestra:v2.0.17-slim@sha256:2450d9c2b1e22974c255ad8bd78cc4bfcf28b3d512b5e73044496bc74d005845
+FROM kestra/kestra:v2.0.17-slim@sha256:2450d9c2b1e22974c255ad8bd78cc4bfcf28b3d512b5e73044496bc74d005845 AS kestra
+
+# Our own plugin, compiled against this Kestra. Lombok is only needed to compile.
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk-alpine@sha256:22edbb1021420ae6e248519d1af07577742314d67d4c60fcbb2e285b7e47fa78 AS mzinga-plugin
+ADD --checksum=sha256:3488a4e9994c26596baaceebee58cad36a50e3bdaec5be72b5834d3c3b560306 https://repo1.maven.org/maven2/org/projectlombok/lombok/1.18.42/lombok-1.18.42.jar /lombok.jar
+COPY --from=kestra /app/kestra /kestra.jar
+COPY mzinga-plugin/ /src/
+RUN /src/build.sh /kestra.jar /lombok.jar /mzinga-kestra-plugin.jar
+
+FROM kestra
+COPY --from=mzinga-plugin --chown=root:root --chmod=0444 /mzinga-kestra-plugin.jar /app/plugins/
 COPY --from=plugins --chown=root:root --chmod=0444 /plugins/ /app/plugins/
 ENV KESTRA_PLUGINS_AUTO_INSTALL_ENABLED=false \
     KESTRA_AI_ENABLED=false \
