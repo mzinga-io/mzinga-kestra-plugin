@@ -16,3 +16,6 @@ updates:
       # Stay on Kestra 2.0, the long-term support line. Moving to another line is a decision.
       - dependency-name: "kestra/kestra"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Compiles the plugin: the same Java as in Kestra's image.
+      - dependency-name: "eclipse-temurin"
+        update-types: ["version-update:semver-major"]

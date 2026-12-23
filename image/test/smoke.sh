@@ -118,6 +118,16 @@ Y
 check "email: sent" SUCCESS "$(run email | jq -r .state.current)"
 check "email: received" 1 "$(docker exec $n-kestra curl -s http://mail:8025/api/v1/messages | jq .total)"
 
+# The mail server stands in for Mzinga: it answers 404. The full protocol is tested in the build.
+check "mzinga: flow accepted" 200 "$(create <<'Y'
+id: mzinga
+namespace: smoke
+tasks: [{id: t, type: io.mzinga.plugin.kestra.Upsert, url: "http://mail:8025", collection: contacts, apiKey: "{{ secret('BROKER') }}", records: '{"code": "1"}', idempotencyKey: "{{ execution.id }}", failOnRefusal: false}]
+outputs: [{id: error, type: STRING, value: "{{ outputs.t.error }}"}]
+Y
+)"
+check "mzinga: calls the server and reports its answer" 1 "$(run mzinga | jq -r '.outputs.error | if test("404") then 1 else . end')"
+
 errors=$(docker logs $n-kestra 2>&1 | grep -cE 'NoClassDefFoundError|ClassNotFoundException|Read-only file system' || true)
 check "no missing classes or write errors in the log" 0 "$errors"
 docker stats --no-stream --format 'memory {{.MemUsage}}' $n-kestra

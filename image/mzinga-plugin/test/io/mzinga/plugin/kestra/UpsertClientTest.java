@@ -1,0 +1,116 @@
+package io.mzinga.plugin.kestra;
+
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/** Runs during the image build against a small HTTP server, without a test framework. */
+public final class UpsertClientTest {
+    record Call(String path, String auth, String key, String hops, String correlation, String body) {}
+
+    private static final List<Call> calls = new ArrayList<>();
+    private static int status;
+    private static String answer;
+    private static int port;
+    private static int checks;
+
+    public static void main(String[] args) throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        port = server.getAddress().getPort();
+        server.createContext("/", x -> {
+            var h = x.getRequestHeaders();
+            calls.add(new Call(x.getRequestURI().toString(), h.getFirst("Authorization"), h.getFirst("Idempotency-Key"),
+                h.getFirst("X-Mzinga-Hops"), h.getFirst("X-Correlation-Id"),
+                new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+            byte[] b = answer.getBytes(StandardCharsets.UTF_8);
+            if (status == 302) {
+                x.getResponseHeaders().add("Location", "http://127.0.0.1:" + port + "/elsewhere");
+            }
+            x.sendResponseHeaders(status, b.length);
+            x.getResponseBody().write(b);
+            x.close();
+        });
+        server.start();
+        try {
+            tests();
+        } finally {
+            server.stop(0);
+        }
+        System.out.println("UpsertClient: " + checks + " checks passed");
+    }
+
+    private static void tests() throws Exception {
+        reply(200, "{\"created\":1,\"updated\":2,\"deleted\":3,\"notFound\":4,\"failed\":0}");
+        var r = send("{\"code\":\"a\"}", "p:e");
+        equal("counts", "1 2 3 4 0 null", r.created + " " + r.updated + " " + r.deleted + " " + r.notFound + " " + r.failed + " " + r.error);
+        equal("request", new Call("/api/contacts/upsert", "api-clients API-Key k1", "p:e", "3", "c-1", "{\"docs\":[{\"code\":\"a\"}]}"), calls.get(0));
+
+        reply(200, "{\"created\":1}");
+        send("[" + "{},".repeat(1200) + "{}]", "p:e");
+        equal("three calls for 1201 records, each with its own key", "p:e p:e:500 p:e:1000",
+            String.join(" ", calls.stream().map(Call::key).toList()));
+
+        reply(200, "{}");
+        send("null", "p:e");
+        send("[]", "p:e");
+        equal("nothing to write, no call", 0, calls.size());
+
+        reply(200, "{\"failed\":1,\"results\":[{\"index\":0,\"status\":\"failed\",\"error\":\"title is required\"}]}");
+        equal("refused record", "Mzinga refused 1 records: record 0: title is required", send("{}", "k").error);
+
+        for (int s : new int[] {400, 401, 403, 404, 413}) {
+            reply(s, "{\"errors\":[{\"message\":\"no\"}]}");
+            equal("final " + s, "Mzinga refused the records: HTTP " + s + " no", send("{}", "k").error);
+        }
+        reply(422, "{}");
+        equal("already written", "1 null", send("{}", "k").repeated + " " + send("{}", "k").error);
+        equal("422 without a key", true, send("{}", null).error != null);
+        for (int s : new int[] {302, 408, 409, 425, 429, 500, 503}) {
+            reply(s, "busy");
+            fails("temporary " + s, "HTTP " + s, "{}", "contacts", "k");
+        }
+        equal("a redirect is not followed", 0L, calls.stream().filter(c -> c.path().equals("/elsewhere")).count());
+        reply(200, "{}");
+        fails("text instead of a record", "object", "\"x\"", "contacts", "k");
+        fails("collection", "collection name", "{}", "../users", "k");
+        fails("key", "idempotencyKey", "{}", "contacts", "a b");
+        equal("refused before any call", 0, calls.size());
+    }
+
+    private static void reply(int s, String a) {
+        status = s;
+        answer = a;
+        calls.clear();
+    }
+
+    private static UpsertClient.Result send(String records, String key) throws Exception {
+        return send(records, "contacts", key);
+    }
+
+    private static UpsertClient.Result send(String records, String collection, String key) throws Exception {
+        return UpsertClient.send(new UpsertClient.Request("http://127.0.0.1:" + port + "/", collection, "k1", records,
+            key, "c-1", 2, Duration.ofSeconds(5)));
+    }
+
+    private static void fails(String what, String message, String records, String collection, String key) {
+        try {
+            send(records, collection, key);
+        } catch (Exception e) {
+            equal(what, true, String.valueOf(e.getMessage()).contains(message));
+            return;
+        }
+        throw new AssertionError(what + ": no error");
+    }
+
+    private static void equal(String what, Object expected, Object actual) {
+        checks++;
+        if (!Objects.equals(expected, actual)) {
+            throw new AssertionError(what + ": expected " + expected + ", got " + actual);
+        }
+    }
+}
