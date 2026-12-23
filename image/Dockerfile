@@ -1,5 +1,5 @@
 # ghcr.io/mzinga-io/mzinga-kestra: Kestra's "slim" image with a fixed set of plugins.
-FROM --platform=$BUILDPLATFORM alpine:3.23 AS plugins
+FROM --platform=$BUILDPLATFORM alpine:3.25 AS plugins
 RUN apk add --no-cache curl zip unzip
 COPY plugins.lock /
 # Download each plugin and refuse it when its checksum differs from the lock file.
