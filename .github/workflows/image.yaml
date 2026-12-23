@@ -1,0 +1,158 @@
+name: Image
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths: ["image/**", ".github/workflows/image.yaml", "GitVersion.yml"]
+  # Test only, publishes nothing. The "Update Kestra" workflow starts it on its branch.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  IMAGE: ghcr.io/mzinga-io/mzinga-kestra
+  LOCAL: mzinga-kestra:ci
+  # GitVersion telemetry opt-out
+  DO_NOT_TRACK: "1"
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The lock file has exactly the plugins of plugins.txt
+        run: diff <(grep -vE '^[[:space:]]*(#|$)' image/plugins.txt | sort) <(awk '{print $1":"$2}' image/plugins.lock | sort)
+
+      - name: Build
+        run: docker build -t "$LOCAL" image
+
+      - name: Start it and run one flow per plugin
+        run: image/test/smoke.sh "$LOCAL"
+
+      # /app/kestra is a Java archive without the .jar ending. Scanners and the licence
+      # check would skip it without a word, so it gets the ending here.
+      - name: Copy Kestra and the plugins out of the image
+        run: |
+          mkdir jars
+          docker create --name copy "$LOCAL"
+          docker cp copy:/app/plugins jars/plugins
+          docker cp copy:/app/kestra jars/kestra.jar
+          docker rm copy
+
+      - name: Licences
+        run: python3 image/licences.py jars
+
+      # Report only, like the other Mzinga images: results go to code scanning, which only
+      # maintainers see. The log shows no findings.
+      - name: Scan the operating system packages
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        continue-on-error: true
+        with:
+          image-ref: ${{ env.LOCAL }}
+          scanners: vuln
+          vuln-type: os
+          severity: CRITICAL,HIGH,MEDIUM
+          limit-severities-for-sarif: true
+          format: sarif
+          output: trivy-os.sarif
+          exit-code: "0"
+
+      - name: Scan Kestra and the plugins
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        continue-on-error: true
+        with:
+          scan-type: rootfs
+          scan-ref: jars
+          scanners: vuln
+          severity: CRITICAL,HIGH,MEDIUM
+          limit-severities-for-sarif: true
+          format: sarif
+          output: trivy-java.sarif
+          exit-code: "0"
+
+      # Code scanning needs a public repository or a GitHub Advanced Security licence.
+      - name: Upload the package scan
+        if: ${{ github.event_name == 'push' && hashFiles('trivy-os.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        continue-on-error: true
+        with:
+          sarif_file: trivy-os.sarif
+          category: trivy-os
+
+      - name: Upload the Java scan
+        if: ${{ github.event_name == 'push' && hashFiles('trivy-java.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        continue-on-error: true
+        with:
+          sarif_file: trivy-java.sarif
+          category: trivy-java
+
+      # While the repository is private nobody would see the results otherwise.
+      - name: Number of findings (private repository only)
+        if: ${{ github.event.repository.private }}
+        run: |
+          for f in os java; do
+            [ -f "trivy-$f.sarif" ] || { echo "::warning::the $f scan gave no result"; continue; }
+            echo "$f: $(jq '[.runs[].results[]?] | length' "trivy-$f.sarif") findings of medium severity or higher"
+          done
+
+  publish:
+    name: Publish
+    if: ${{ github.event_name == 'push' }}
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "11.0.x"
+
+      - uses: gittools/actions/gitversion/setup@v5.0.0
+        with:
+          versionSpec: "7.0.x"
+
+      - id: gitversion
+        uses: gittools/actions/gitversion/execute@v5.0.0
+
+      - name: Build for amd64 and arm64, and push
+        env:
+          VERSION: ${{ steps.gitversion.outputs.majorMinorPatch }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          kestra=$(sed -nE 's/^FROM kestra\/kestra:v([0-9.]+)-slim@.*/\1/p' image/Dockerfile)
+          docker buildx create --use
+          docker buildx build image --push --platform linux/amd64,linux/arm64 \
+            --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --label org.opencontainers.image.version="$VERSION" \
+            --label org.opencontainers.image.description="Kestra $kestra with the plugins Mzinga uses" \
+            --label org.opencontainers.image.licenses=Apache-2.0 \
+            --label io.mzinga.kestra-version="$kestra" \
+            -t "$IMAGE:$VERSION"
+          { echo "\`$IMAGE:$VERSION\`: Kestra $kestra with"; echo; awk '{print "- " $2 " " $3}' image/plugins.lock; } > notes.md
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.gitversion.outputs.majorMinorPatch }}
+        run: gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --notes-file notes.md --generate-notes

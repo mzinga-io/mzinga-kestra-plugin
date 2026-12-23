@@ -1,0 +1,4 @@
+io.kestra.plugin plugin-transform-json 1.9.1 6cbd099604d05e35f603faf7b7880ae1d3307954b97293a34925cfb1fd873526
+io.kestra.plugin plugin-amqp 1.9.8 e975790787ad924d372551fa49ad631a3e87ef4b094c11aec7aeddbf140974ae
+io.kestra.plugin plugin-kafka 1.17.1 85760234cc6aeb4d01d554c99d4db9eda160b435074c3fa98751b5f66fa680a4
+io.kestra.plugin plugin-email 1.6.11 24f72aac7e7e61a18bbf0214fea2be39f5729f5284f151cf02f9bf764f8979db

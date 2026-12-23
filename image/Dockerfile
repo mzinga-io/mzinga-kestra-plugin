@@ -1,0 +1,31 @@
+# ghcr.io/mzinga-io/mzinga-kestra: Kestra's "slim" image with a fixed set of plugins.
+FROM --platform=$BUILDPLATFORM alpine:3.23 AS plugins
+RUN apk add --no-cache curl zip unzip
+COPY plugins.lock /
+# Download each plugin and refuse it when its checksum differs from the lock file.
+RUN mkdir /plugins && while read -r g a v h; do \
+      f="/plugins/$(echo "$g" | tr . _)__${a}__$(echo "$v" | tr . _).jar"; \
+      curl -fsSL --retry 5 -o "$f" "https://repo1.maven.org/maven2/$(echo "$g" | tr . /)/$a/$v/$a-$v.jar" \
+      && echo "$h  $f" | sha256sum -c - || exit 1; \
+    done < /plugins.lock
+# The Kafka plugin bundles three Protobuf libraries under the Confluent Community License,
+# which is not OSI-approved. Remove them; the build fails if any Confluent Protobuf file is left.
+RUN set -e; for f in /plugins/*__plugin-kafka__*.jar; do \
+      [ -e "$f" ] || continue; \
+      zip -q -d "$f" 'io/confluent/protobuf/*' 'io/confluent/kafka/serializers/protobuf/*' \
+        'io/confluent/kafka/schemaregistry/protobuf/*' 'io/confluent/kafka/formatter/protobuf/*' \
+        'META-INF/maven/io.confluent/kafka-protobuf-*' confluent/meta.proto confluent/type/decimal.proto; \
+      if unzip -Z1 "$f" | grep -iE 'confluent.*proto(buf|$)'; then echo "Confluent Protobuf files left in $f"; exit 1; fi; \
+      echo "Mzinga removed the Confluent Protobuf libraries (Confluent Community License) from this file." > /MZINGA-CHANGES.txt; \
+      zip -q -j "$f" /MZINGA-CHANGES.txt; \
+    done
+
+# Kestra 2.0 is the long-term support line. For a new version: change tag and digest here,
+# then run ./lock.sh.
+FROM kestra/kestra:v2.0.17-slim@sha256:2450d9c2b1e22974c255ad8bd78cc4bfcf28b3d512b5e73044496bc74d005845
+COPY --from=plugins --chown=root:root --chmod=0444 /plugins/ /app/plugins/
+ENV KESTRA_PLUGINS_AUTO_INSTALL_ENABLED=false \
+    KESTRA_AI_ENABLED=false \
+    KESTRA_TUTORIAL_FLOWS_ENABLED=false \
+    KESTRA_ANONYMOUS_USAGE_REPORT_ENABLED=false \
+    KESTRA_UI_ANONYMOUS_USAGE_REPORT_ENABLED=false

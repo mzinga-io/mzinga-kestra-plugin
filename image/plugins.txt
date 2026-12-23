@@ -1,0 +1,7 @@
+# Plugins in ghcr.io/mzinga-io/mzinga-kestra, one group:artifact per line.
+# A plugin is added only together with the pipeline template that uses it.
+# After a change, or for a new Kestra version: ./lock.sh > plugins.lock
+io.kestra.plugin:plugin-transform-json
+io.kestra.plugin:plugin-amqp
+io.kestra.plugin:plugin-kafka
+io.kestra.plugin:plugin-email

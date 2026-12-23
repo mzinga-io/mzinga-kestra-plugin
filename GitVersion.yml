@@ -1,0 +1,20 @@
+calculation:
+  commit-message-incrementing: Enabled
+  increment: None
+  major-version-bump-message: "(Merged PR [\\d]:)?(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\\([\\w\\s-]*\\))?(!:|:.*\\n\\n((.+\\n)+\\n)?BREAKING CHANGE:\\s.+)"
+  minor-version-bump-message: "(Merged PR [\\d]:)?(feat)(\\([\\w\\s-]*\\))?:"
+  mode: ContinuousDeployment
+  patch-version-bump-message: "(Merged PR [\\d]:)?(build|chore|ci|docs|fix|perf|refactor|revert|style|test)(\\([\\w\\s-]*\\))?:"
+  strategies:
+    - Mainline
+  tag-prefix: "[vV]?"
+  branches:
+    pull-request:
+      increment: Patch
+output:
+  assembly-file-versioning-format: "{Major}.{Minor}.{Patch}"
+  assembly-file-versioning-scheme: MajorMinorPatch
+  assembly-informational-format: "{Major}.{Minor}.{Patch}{PreReleaseLabelName}{CommitDate}"
+  assembly-versioning-scheme: MajorMinorPatch
+  commit-date-format: yyyyMMddHHmmss
+  tag-pre-release-weight: 60000

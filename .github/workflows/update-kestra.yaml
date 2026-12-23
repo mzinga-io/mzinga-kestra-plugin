@@ -1,0 +1,42 @@
+name: Update Kestra
+
+# Looks for a new patch release of our Kestra line and for new plugin versions,
+# and opens a pull request with the changed Dockerfile and lock file.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Update the Dockerfile and the lock file
+        run: image/update.sh
+
+      # Each set of versions gets its own branch, so a pull request that is open is never overwritten.
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet; then echo "Everything is current."; exit 0; fi
+          branch=chore/kestra-$(cat image/Dockerfile image/plugins.lock | sha256sum | cut -c1-10)
+          if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then echo "$branch exists already."; exit 0; fi
+          kestra=$(sed -nE 's/^FROM kestra\/kestra:v([0-9.]+)-slim@.*/\1/p' image/Dockerfile)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "fix: Kestra $kestra and its plugins, latest versions"
+          git push origin "$branch"
+          # Pull requests opened with this token don't start workflows by themselves.
+          gh workflow run image.yaml --ref "$branch"
+          gh pr create --head "$branch" --title "fix: Kestra $kestra and its plugins, latest versions" \
+            --body "Newest patch release of our Kestra line, and the plugin versions Kestra lists for it. The Image workflow runs on this branch. Read [Kestra's release notes](https://github.com/kestra-io/kestra/releases) before merging."

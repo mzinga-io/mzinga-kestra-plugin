@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""licences.py <folder with .jar files>
+
+Lists the licence of every library bundled in the files and fails when one is not open source
+(OSI-approved) or can't be determined. Licences come from the libraries' own Maven metadata.
+Libraries without a usable statement are checked by a person and listed in licences-checked.txt.
+
+Limit: a library that was packed without Maven metadata is not seen.
+"""
+import collections, concurrent.futures, functools, pathlib, re, sys, urllib.error, urllib.request, zipfile
+import xml.etree.ElementTree as ET
+
+REPOSITORIES = ["https://repo1.maven.org/maven2", "https://packages.confluent.io/maven"]
+POM = "{http://maven.apache.org/POM/4.0.0}"
+# First match wins. None: not OSI-approved.
+KNOWN = [
+    (r"confluent community|sspl|server side public|business source|\bbusl\b|commons clause|elastic license", None),
+    (r"apache", "Apache-2.0"), (r"\bmit\b|mit-0|bouncy castle", "MIT"), (r"bsd|go license", "BSD"),
+    (r"eclipse distribution|\bedl\b", "EDL-1.0"), (r"eclipse public|\bepl\b", "EPL"),
+    (r"mozilla|\bmpl\b", "MPL-2.0"), (r"lesser general|\blgpl", "LGPL"),
+    (r"classpath|\bcpe\b|\bce\b", "GPL-2.0 with Classpath exception"),
+    (r"cddl|common development and distribution", "CDDL"), (r"universal permissive|\bupl\b", "UPL-1.0"),
+    (r"unicode|\bicu\b", "Unicode"), (r"public domain|\bcc0\b|unlicense", "Public domain"), (r"\bisc\b", "ISC"),
+]
+
+
+@functools.lru_cache(None)
+def pom(group, artifact, version):
+    for repository in REPOSITORIES:
+        url = f"{repository}/{group.replace('.', '/')}/{artifact}/{version}/{artifact}-{version}.pom"
+        for attempt in range(3):
+            try:
+                return ET.fromstring(urllib.request.urlopen(url, timeout=20).read())
+            except urllib.error.HTTPError as error:
+                if error.code == 404:
+                    break
+            except (OSError, ET.ParseError):
+                pass
+    return None
+
+
+def statements(group, artifact, version, depth=0):
+    """Licence names in the POM, or in the nearest parent that has any."""
+    document = pom(group, artifact, version)
+    if document is None or depth > 6:
+        return []
+    names = [(x.findtext(POM + "name") or x.findtext(POM + "url") or "").strip() for x in document.iter(POM + "license")]
+    if any(names):
+        return [n for n in names if n]
+    parent = document.find(POM + "parent")
+    if parent is None:
+        return []
+    return statements(*(parent.findtext(POM + k, "").strip() for k in ("groupId", "artifactId", "version")), depth + 1)
+
+
+def classify(names):
+    """(licence, ok). With a choice of licences, one open-source licence is enough."""
+    found = []
+    for name in names:
+        for pattern, licence in KNOWN:
+            if re.search(pattern, name.lower()):
+                found.append(licence)
+                break
+    good = sorted({x for x in found if x})
+    return (" or ".join(good), True) if good else (" / ".join(names) or "no statement", False)
+
+
+def libraries(jar):
+    with zipfile.ZipFile(jar) as archive:
+        for entry in archive.namelist():
+            if entry.startswith("META-INF/maven/") and entry.endswith("pom.properties"):
+                text = archive.read(entry).decode(errors="replace")
+                p = dict(line.split("=", 1) for line in text.splitlines() if "=" in line and not line.startswith("#"))
+                if {"groupId", "artifactId", "version"} <= p.keys():
+                    yield tuple(p[k].strip() for k in ("groupId", "artifactId", "version"))
+
+
+def main():
+    checked = {}
+    for line in (pathlib.Path(__file__).parent / "licences-checked.txt").read_text().splitlines():
+        if line.strip() and not line.startswith("#"):
+            name, licence = line.split(None, 1)
+            checked[name] = licence
+    jars = sorted(pathlib.Path(sys.argv[1]).rglob("*.jar"))
+    if not jars:
+        sys.exit("no .jar files found")
+    problems = []
+    with concurrent.futures.ThreadPoolExecutor(16) as pool:
+        for jar in jars:
+            found = sorted(set(libraries(jar)))
+            if not found:
+                problems.append(f"{jar.name}: no library metadata at all")
+            count = collections.Counter()
+            for library, (licence, ok) in zip(found, pool.map(lambda x: classify(statements(*x)), found)):
+                name = ":".join(library[:2])
+                if name in checked:
+                    licence, ok = checked[name], True
+                count[licence if ok else "PROBLEM"] += 1
+                if not ok:
+                    problems.append(f"{jar.name}: {':'.join(library)}: {licence}")
+            print(f"{jar.name}: {len(found)} libraries: " + ", ".join(f"{k} {v}" for k, v in count.most_common()))
+    if problems:
+        print("\nNot open source, or unknown. Remove the library, or check it and add it to licences-checked.txt:")
+        print("\n".join("  " + p for p in problems))
+        sys.exit(1)
+
+
+main()

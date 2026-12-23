@@ -1,0 +1,16 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions:
+        patterns: ["*"]
+  # The download stage only. Kestra itself is updated by the "Update Kestra" workflow, together with the lock file.
+  - package-ecosystem: "docker"
+    directory: "/image"
+    schedule:
+      interval: "weekly"
+    ignore:
+      - dependency-name: "kestra/kestra"
