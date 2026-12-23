@@ -13,6 +13,8 @@ import xml.etree.ElementTree as ET
 
 REPOSITORIES = ["https://repo1.maven.org/maven2", "https://packages.confluent.io/maven"]
 POM = "{http://maven.apache.org/POM/4.0.0}"
+# Compiled from this repository (Apache-2.0), so it has no library metadata; nothing else may be in it.
+OWN = "mzinga-kestra-plugin.jar"
 # First match wins. None: not OSI-approved.
 KNOWN = [
     (r"confluent community|sspl|server side public|business source|\bbusl\b|commons clause|elastic license", None),
@@ -89,7 +91,11 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(16) as pool:
         for jar in jars:
             found = sorted(set(libraries(jar)))
-            if not found:
+            if jar.name == OWN:
+                with zipfile.ZipFile(jar) as archive:
+                    foreign = [n for n in archive.namelist() if n.endswith((".class", ".jar")) and not n.startswith("io/mzinga/")]
+                problems += [f"{jar.name}: {n} isn't ours" for n in foreign]
+            elif not found:
                 problems.append(f"{jar.name}: no library metadata at all")
             count = collections.Counter()
             for library, (licence, ok) in zip(found, pool.map(lambda x: classify(statements(*x)), found)):
