@@ -1,0 +1,7 @@
+Mzinga Kestra image and plugin
+Copyright Newesis Srl
+
+The image ghcr.io/mzinga-io/mzinga-kestra contains:
+- Kestra (https://github.com/kestra-io/kestra), Apache License 2.0, unmodified
+- Kestra plugins listed in image/plugins.lock, Apache License 2.0
+  plugin-kafka is modified: the Confluent Protobuf libraries were removed

@@ -1,0 +1,3 @@
+# Libraries whose Maven metadata doesn't name a licence, checked by a person.
+# group:artifact  licence and where it is stated
+com.sun.xml.bind.jaxb:isorelax  MIT, stated on https://sourceforge.net/projects/iso-relax/ (checked 2026-12-23)
