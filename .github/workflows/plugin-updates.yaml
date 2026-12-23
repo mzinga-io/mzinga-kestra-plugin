@@ -1,0 +1,25 @@
+name: Plugin updates
+
+# Dependabot updates Kestra, but can't read plugins.lock. This looks for newer plugin versions
+# that Kestra lists as compatible with ours, and reports them in an issue.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compare the lock file with the compatible versions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TITLE: New plugin versions for the Kestra image
+        run: image/report-plugin-updates.sh

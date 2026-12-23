@@ -7,10 +7,12 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-  # The download stage only. Kestra itself is updated by the "Update Kestra" workflow, together with the lock file.
+  # Kestra and the download stage. The plugins are not covered: see plugin-updates.yaml.
   - package-ecosystem: "docker"
     directory: "/image"
     schedule:
-      interval: "weekly"
+      interval: "daily"
     ignore:
+      # Stay on Kestra 2.0, the long-term support line. Moving to another line is a decision.
       - dependency-name: "kestra/kestra"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
