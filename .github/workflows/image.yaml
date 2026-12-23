@@ -51,6 +51,11 @@ jobs:
           docker cp copy:/app/kestra jars/kestra.jar
           docker rm copy
 
+      # The runner's Python 3.12 refuses Kestra's archive, which lists some files twice.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+
       - name: Licences
         run: python3 image/licences.py jars
 

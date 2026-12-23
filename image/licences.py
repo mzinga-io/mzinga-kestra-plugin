@@ -5,6 +5,7 @@ Lists the licence of every library bundled in the files and fails when one is no
 (OSI-approved) or can't be determined. Licences come from the libraries' own Maven metadata.
 Libraries without a usable statement are checked by a person and listed in licences-checked.txt.
 
+Needs Python 3.13 or later: 3.12 refuses archives that list a file twice, as Kestra's does.
 Limit: a library that was packed without Maven metadata is not seen.
 """
 import collections, concurrent.futures, functools, pathlib, re, sys, urllib.error, urllib.request, zipfile
