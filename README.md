@@ -21,7 +21,7 @@ It is Kestra 2.0, the long-term support line, open-source edition, for amd64 and
 
 ### Run it
 
-The Mzinga Helm chart will install it. To try it on its own:
+The [Mzinga Helm chart](https://github.com/mzinga-io/helm-charts) installs it with `kestra.enabled: true`, from chart 2.4.0. How to use it: [Pipelines](https://docs.mzinga.io/administration/pipelines). To try the image on its own:
 
 ```bash
 docker run --rm -p 8080:8080 ghcr.io/mzinga-io/mzinga-kestra:<version> server local
