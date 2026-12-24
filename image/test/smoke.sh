@@ -158,7 +158,9 @@ for t in ChatCompletion Classification JSONStructuredExtraction; do
   check "ai: $t calls the server and reports its answer" 1 "$(kestra "$api/main/logs/$id" | jq '[.[]|select(.level=="ERROR" and (.message|test("404")))]|length|if .>0 then 1 else 0 end')"
 done
 
-errors=$(docker logs $n-kestra 2>&1 | grep -cE 'NoClassDefFoundError|ClassNotFoundException|Read-only file system' || true)
+problems='NoClassDefFoundError|ClassNotFoundException|Read-only file system'
+errors=$(docker logs $n-kestra 2>&1 | grep -cE "$problems" || true)
 check "no missing classes or write errors in the log" 0 "$errors"
+[ "$errors" = 0 ] || docker logs $n-kestra 2>&1 | grep -E -B3 -A12 "$problems" | cut -c1-300 | head -80
 docker stats --no-stream --format 'memory {{.MemUsage}}' $n-kestra
 exit $failed
