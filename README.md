@@ -5,13 +5,13 @@
 | Part | What | Status |
 |---|---|---|
 | [`image/`](image/) | `ghcr.io/mzinga-io/mzinga-kestra`: Kestra's official `slim` image with a fixed set of plugins | released; Mzinga 2.3 uses it |
-| [`image/mzinga-plugin/`](image/mzinga-plugin/) | A Kestra task that writes to a Mzinga collection | in the image; not published on its own yet |
+| [`image/mzinga-plugin/`](image/mzinga-plugin/) | Kestra tasks that write to a Mzinga collection and read all pages of an API | in the image; not published on its own yet |
 
 ## The image
 
 It is Kestra 2.0, the long-term support line, open-source edition, for amd64 and arm64. Kestra itself is not changed.
 
-**Plugins:** JSON transformation (JSONata), AMQP, Kafka, email and [Mzinga](#the-mzinga-task). The exact versions are in [`plugins.lock`](image/plugins.lock).
+**Plugins:** JSON transformation (JSONata), AMQP, Kafka, email and [Mzinga](#the-mzinga-tasks). The exact versions are in [`plugins.lock`](image/plugins.lock).
 
 **Kafka:** the image supports JSON and text messages, not Protobuf. We remove three Protobuf libraries from Kestra's Kafka plugin, because their licence (Confluent Community License) is not open source.
 
@@ -42,7 +42,9 @@ test/smoke.sh mzinga-kestra:local   # starts it and runs one flow per plugin
 - **Plugin updates:** a weekly workflow opens an issue when Kestra lists newer compatible versions.
 - **Releases:** every merge to `main` that changes the image publishes a new version. There is no `latest` tag.
 
-## The Mzinga task
+## The Mzinga tasks
+
+### Upsert
 
 `io.mzinga.plugin.kestra.Upsert` creates, updates or deletes records by external ID, through [Mzinga's ingestion API](https://github.com/mzinga-io/mzinga-apps#readme). The collection needs `custom.externalIdField` in its definition, and the API client a role that may write to it.
 
@@ -66,6 +68,35 @@ test/smoke.sh mzinga-kestra:local   # starts it and runs one flow per plugin
 | `requestTimeout` | `PT60S` | For one call |
 
 The task fails when a later attempt can succeed: network errors and the answers 408, 409, 425, 429 and 5xx. That is why it needs a `retry`. Outputs: `created`, `updated`, `deleted`, `notFound`, `failed` and `error`.
+
+### RequestPages
+
+`io.mzinga.plugin.kestra.RequestPages` reads a list that an API gives page by page, and returns all items as one JSON list.
+
+```yaml
+- id: issues
+  type: io.mzinga.plugin.kestra.RequestPages
+  uri: https://api.github.com/repos/kestra-io/kestra/issues?per_page=100
+  next: LINK_HEADER
+```
+
+| `next` | The next page is | Also needs |
+|---|---|---|
+| `LINK_HEADER` | in the `Link` header, `rel="next"` | |
+| `ADDRESS` | an address in the answer | `nextField`, e.g. `@odata.nextLink` |
+| `CURSOR` | a value in the answer, sent back as a parameter | `nextField` or `nextHeader`, and `parameter` |
+| `PAGE_NUMBER` | a number that counts pages | `parameter` |
+| `OFFSET` | a number that counts items | `parameter` |
+
+- **The list:** `items` is the field that has it, e.g. `data.issues`. Without it, the answer itself is the list.
+- **The end:** no next address or cursor, or an empty page. `moreField` or `lastField` name a field that says so.
+- **The parameter** goes into the address, or with `parameterIn: BODY` into a JSON body.
+- **All or nothing:** the task fails when there are more pages than `maxPages` (100) or more characters than `maxSize` (20 million), when a page is refused, or when a page comes twice. It never returns a part of the list.
+- **Retries:** it repeats a single page on network errors and on 408, 409, 425, 429 and 5xx, up to 25 times, and waits as long as `Retry-After` asks (5 minutes at most). Don't add a `retry`.
+- **Servers:** Kestra's list of denied addresses applies to every page. A next address must be on the server of `uri` or on one of `servers`, with the same protocol. Redirects are not followed.
+- **Sign-in:** `options.auth` and `headers` (a JSON object) are sent with every page. A key in the address goes in `secretQueryName` and `secretQueryValue`. Set `logLevel: INFO` then: Kestra logs addresses at DEBUG.
+
+Outputs: `body` (the list, as JSON text), `code`, `headers`, `pages` and `items`. When the first page is refused (4xx), the task succeeds with that `code` and the answer in `body`.
 
 The code is compiled and tested in the image build, against the Kestra in the image.
 
