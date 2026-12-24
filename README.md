@@ -11,9 +11,11 @@
 
 It is Kestra 2.0, the long-term support line, open-source edition, for amd64 and arm64. Kestra itself is not changed.
 
-**Plugins:** JSON transformation (JSONata), AMQP, Kafka, email and [Mzinga](#the-mzinga-tasks). The exact versions are in [`plugins.lock`](image/plugins.lock).
+**Plugins:** JSON transformation (JSONata), AMQP, Kafka, email, AI and [Mzinga](#the-mzinga-tasks). The exact versions are in [`plugins.lock`](image/plugins.lock).
 
 **Kafka:** the image supports JSON and text messages, not Protobuf. We remove three Protobuf libraries from Kestra's Kafka plugin, because their licence (Confluent Community License) is not open source.
+
+**AI:** the plugin calls AI providers with your own key, or a server of your own, such as Ollama. Its size is most of the image. We remove its native libraries for macOS and Windows. Kestra's list of denied addresses doesn't apply to it: whoever writes flows can reach internal servers with it.
 
 **Different from Kestra's defaults:** the image doesn't download missing plugins, sends no usage reports, doesn't use Kestra's hosted AI service and creates no example flows.
 

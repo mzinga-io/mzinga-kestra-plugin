@@ -145,6 +145,19 @@ check "pages: reads until a page is empty" "1 2 200" "$(run pages | jq -r .outpu
 id=$(run pages-denied | jq -r .id)
 check "pages: denied address is refused" 1 "$(kestra "$api/main/logs/$id" | jq '[.[]|select(.message|test("denied list"))]|length|if .>0 then 1 else 0 end')"
 
+# The mail server stands in for an AI provider: it answers 404.
+check "ai: flows accepted" "200 200 200" "$(for t in 'completion.ChatCompletion, messages: [{type: USER, content: hi}]' \
+  'completion.Classification, prompt: hi, classes: [a, b]' 'completion.JSONStructuredExtraction, prompt: hi, schemaName: s, jsonFields: [a]'; do create <<Y
+id: ai-$(echo "$t" | sed -E 's/completion\.([A-Za-z]+).*/\1/')
+namespace: smoke
+tasks: [{id: t, provider: {type: io.kestra.plugin.ai.provider.OpenAI, baseUrl: "http://mail:8025/v1", apiKey: "{{ secret('BROKER') }}", modelName: m}, type: io.kestra.plugin.ai.$t}]
+Y
+done | sed 's/200/200 /g; s/ $//')"
+for t in ChatCompletion Classification JSONStructuredExtraction; do
+  id=$(run ai-$t | jq -r .id)
+  check "ai: $t calls the server and reports its answer" 1 "$(kestra "$api/main/logs/$id" | jq '[.[]|select(.level=="ERROR" and (.message|test("404")))]|length|if .>0 then 1 else 0 end')"
+done
+
 errors=$(docker logs $n-kestra 2>&1 | grep -cE 'NoClassDefFoundError|ClassNotFoundException|Read-only file system' || true)
 check "no missing classes or write errors in the log" 0 "$errors"
 docker stats --no-stream --format 'memory {{.MemUsage}}' $n-kestra
