@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""licences.py <folder with .jar files>
+"""licences.py <folder with .jar files> [list.csv]
 
 Lists the licence of every library bundled in the files and fails when one is not open source
 (OSI-approved) or can't be determined. Licences come from the libraries' own Maven metadata.
 Libraries without a usable statement are checked by a person and listed in licences-checked.txt.
+With a second argument, writes the whole list there.
 
 Needs Python 3.13 or later: 3.12 refuses archives that list a file twice, as Kestra's does.
 Limit: a library that was packed without Maven metadata is not seen.
 """
-import collections, concurrent.futures, functools, pathlib, re, sys, urllib.error, urllib.request, zipfile
+import collections, concurrent.futures, csv, functools, pathlib, re, sys, urllib.error, urllib.request, zipfile
 import xml.etree.ElementTree as ET
 
 REPOSITORIES = ["https://repo1.maven.org/maven2", "https://packages.confluent.io/maven"]
@@ -87,7 +88,7 @@ def main():
     jars = sorted(pathlib.Path(sys.argv[1]).rglob("*.jar"))
     if not jars:
         sys.exit("no .jar files found")
-    problems = []
+    problems, rows = [], set()
     with concurrent.futures.ThreadPoolExecutor(16) as pool:
         for jar in jars:
             found = sorted(set(libraries(jar)))
@@ -102,10 +103,16 @@ def main():
                 name = ":".join(library[:2])
                 if name in checked:
                     licence, ok = checked[name], True
+                rows.add((*library, licence, jar.name))
                 count[licence if ok else "PROBLEM"] += 1
                 if not ok:
                     problems.append(f"{jar.name}: {':'.join(library)}: {licence}")
             print(f"{jar.name}: {len(found)} libraries: " + ", ".join(f"{k} {v}" for k, v in count.most_common()))
+    if len(sys.argv) > 2:
+        with open(sys.argv[2], "w", newline="") as file:
+            writer = csv.writer(file)
+            writer.writerow(["group", "artifact", "version", "licence", "file"])
+            writer.writerows(sorted(rows))
     if problems:
         print("\nNot open source, or unknown. Remove the library, or check it and add it to licences-checked.txt:")
         print("\n".join("  " + p for p in problems))

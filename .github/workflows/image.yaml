@@ -58,7 +58,13 @@ jobs:
           python-version: "3.14"
 
       - name: Licences
-        run: python3 image/licences.py jars
+        run: python3 image/licences.py jars licences.csv
+
+      - name: Keep the list for the release
+        uses: actions/upload-artifact@v7
+        with:
+          name: licences
+          path: licences.csv
 
       # Report only, like the other Mzinga images: results go to code scanning, which only
       # maintainers see. The log shows no findings.
@@ -157,8 +163,12 @@ jobs:
             -t "$IMAGE:$VERSION"
           { echo "\`$IMAGE:$VERSION\`: Kestra $kestra with"; echo; awk '{print "- " $2 " " $3}' image/plugins.lock; } > notes.md
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: licences
+
       - name: Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.gitversion.outputs.majorMinorPatch }}
-        run: gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --notes-file notes.md --generate-notes
+        run: gh release create "$VERSION" licences.csv --target "$GITHUB_SHA" --title "$VERSION" --notes-file notes.md --generate-notes

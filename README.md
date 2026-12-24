@@ -39,7 +39,7 @@ test/smoke.sh mzinga-kestra:local   # starts it and runs one flow per plugin
 ```
 
 - **A new plugin** needs a pipeline in Mzinga that uses it, and a flow in `smoke.sh`.
-- **Licences:** the build fails when a bundled library is not open source or doesn't say. Remove the library, or check it and add it to [`licences-checked.txt`](image/licences-checked.txt).
+- **Licences:** the build fails when a bundled library is not open source or doesn't say. Remove the library, or check it and add it to [`licences-checked.txt`](image/licences-checked.txt). Each release has the full list as `licences.csv`.
 - **Kestra updates:** Dependabot opens a pull request for each new 2.0 release.
 - **Plugin updates:** a weekly workflow opens an issue when Kestra lists newer compatible versions.
 - **Releases:** every merge to `main` that changes the image publishes a new version. There is no `latest` tag.
