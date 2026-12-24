@@ -19,6 +19,15 @@ RUN set -e; for f in /plugins/*__plugin-kafka__*.jar; do \
       echo "Mzinga removed the Confluent Protobuf libraries (Confluent Community License) from this file." > /MZINGA-CHANGES.txt; \
       zip -q -j "$f" /MZINGA-CHANGES.txt; \
     done
+# The AI plugin brings native code for macOS and Windows, which can't run in this image.
+RUN set -e; for f in /plugins/*__plugin-ai__*.jar; do \
+      [ -e "$f" ] || continue; before=$(stat -c %s "$f"); \
+      zip -q -d "$f" 'ai/onnxruntime/native/osx-*' 'ai/onnxruntime/native/win-*' 'native/lib/osx-*' 'native/lib/win-*' \
+        'META-INF/native/*osx*' 'META-INF/native/*windows*'; \
+      echo "Mzinga removed the native libraries for macOS and Windows from this file." > /MZINGA-CHANGES.txt; \
+      zip -q -j "$f" /MZINGA-CHANGES.txt; \
+      echo "plugin-ai: $((before / 1000000)) MB before, $(($(stat -c %s "$f") / 1000000)) MB now"; \
+    done
 
 # Kestra 2.0 is the long-term support line. For a new version: change tag and digest here,
 # then run ./lock.sh.

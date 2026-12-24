@@ -1,3 +1,4 @@
 # Libraries whose Maven metadata doesn't name a licence, checked by a person.
 # group:artifact  licence and where it is stated
 com.sun.xml.bind.jaxb:isorelax  MIT, stated on https://sourceforge.net/projects/iso-relax/ (checked 2026-12-23)
+io.weaviate:client  BSD-3-Clause, https://github.com/weaviate/java-client/blob/5.5.0/LICENSE; the POM calls it "Weaviate B.V. License" (checked 2026-12-24)

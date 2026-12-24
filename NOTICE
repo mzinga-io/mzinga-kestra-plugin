@@ -5,3 +5,4 @@ The image ghcr.io/mzinga-io/mzinga-kestra contains:
 - Kestra (https://github.com/kestra-io/kestra), Apache License 2.0, unmodified
 - Kestra plugins listed in image/plugins.lock, Apache License 2.0
   plugin-kafka is modified: the Confluent Protobuf libraries were removed
+  plugin-ai is modified: the native libraries for macOS and Windows were removed
