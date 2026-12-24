@@ -128,6 +128,23 @@ Y
 )"
 check "mzinga: calls the server and reports its answer" 1 "$(run mzinga | jq -r '.outputs.error | if test("404") then 1 else . end')"
 
+# Mailpit's API: a list with an offset, like many others. One mail was sent above.
+check "pages: flows accepted" "200 200" "$(create <<'Y'
+id: pages
+namespace: smoke
+tasks: [{id: t, type: io.mzinga.plugin.kestra.RequestPages, uri: "http://mail:8025/api/v1/messages?limit=1", next: OFFSET, parameter: start, items: messages}]
+outputs: [{id: found, type: STRING, value: "{{ outputs.t.items }} {{ outputs.t.pages }} {{ outputs.t.code }}"}]
+Y
+) $(create <<'Y'
+id: pages-denied
+namespace: smoke
+tasks: [{id: t, type: io.mzinga.plugin.kestra.RequestPages, uri: "http://127.0.0.1:8081/health", next: LINK_HEADER}]
+Y
+)"
+check "pages: reads until a page is empty" "1 2 200" "$(run pages | jq -r .outputs.found)"
+id=$(run pages-denied | jq -r .id)
+check "pages: denied address is refused" 1 "$(kestra "$api/main/logs/$id" | jq '[.[]|select(.message|test("denied list"))]|length|if .>0 then 1 else 0 end')"
+
 errors=$(docker logs $n-kestra 2>&1 | grep -cE 'NoClassDefFoundError|ClassNotFoundException|Read-only file system' || true)
 check "no missing classes or write errors in the log" 0 "$errors"
 docker stats --no-stream --format 'memory {{.MemUsage}}' $n-kestra
