@@ -44,12 +44,8 @@ final class UpsertClient {
     private UpsertClient() {}
 
     static Result send(Request r) throws IOException, InterruptedException {
-        if (!COLLECTION.matcher(r.collection()).matches()) {
-            throw new IllegalArgumentException("Not a collection name: " + r.collection());
-        }
-        if (r.idempotencyKey() != null && !IDEMPOTENCY_KEY.matcher(r.idempotencyKey()).matches()) {
-            throw new IllegalArgumentException("idempotencyKey: use 1 to 120 letters, digits and . _ : -");
-        }
+        checkCollection(r.collection());
+        checkIdempotencyKey(r.idempotencyKey());
         URI uri = URI.create(r.url().replaceAll("/+$", "") + "/api/" + r.collection() + "/upsert");
         List<JsonNode> records = records(r.records());
         Result result = new Result();
@@ -62,6 +58,35 @@ final class UpsertClient {
             }
         }
         return result;
+    }
+
+    static void checkCollection(String collection) {
+        if (!COLLECTION.matcher(collection).matches()) {
+            throw new IllegalArgumentException("Not a collection name: " + collection);
+        }
+    }
+
+    static void checkIdempotencyKey(String key) {
+        if (key != null && !IDEMPOTENCY_KEY.matcher(key).matches()) {
+            throw new IllegalArgumentException("idempotencyKey: use 1 to 120 letters, digits and . _ : -");
+        }
+    }
+
+    /** A later attempt can't succeed. */
+    static boolean isFinal(int status) {
+        return status >= 400 && status < 500 && !TEMPORARY.contains(status);
+    }
+
+    static void addContext(HttpRequest.Builder request, String idempotencyKey, String correlationId, Integer hops) {
+        if (idempotencyKey != null) {
+            request.header("Idempotency-Key", idempotencyKey);
+        }
+        if (correlationId != null && !correlationId.isBlank()) {
+            request.header("X-Correlation-Id", correlationId);
+        }
+        if (hops != null) {
+            request.header("X-Mzinga-Hops", String.valueOf(hops + 1));
+        }
     }
 
     private static List<JsonNode> records(String json) throws IOException {
@@ -89,15 +114,8 @@ final class UpsertClient {
             .header("Content-Type", "application/json")
             .header("Authorization", "api-clients API-Key " + r.apiKey())
             .POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(body)));
-        if (r.idempotencyKey() != null) {
-            request.header("Idempotency-Key", from == 0 ? r.idempotencyKey() : r.idempotencyKey() + ":" + from);
-        }
-        if (r.correlationId() != null && !r.correlationId().isBlank()) {
-            request.header("X-Correlation-Id", r.correlationId());
-        }
-        if (r.hops() != null) {
-            request.header("X-Mzinga-Hops", String.valueOf(r.hops() + 1));
-        }
+        addContext(request, r.idempotencyKey() == null || from == 0 ? r.idempotencyKey() : r.idempotencyKey() + ":" + from,
+            r.correlationId(), r.hops());
         HttpResponse<byte[]> response = http.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
         int status = response.statusCode();
         if (status == 200) {
@@ -105,7 +123,7 @@ final class UpsertClient {
         } else if (status == 422 && r.idempotencyKey() != null) {
             // The event was already written, by an earlier version of the pipeline.
             result.repeated++;
-        } else if (status >= 400 && status < 500 && !TEMPORARY.contains(status)) {
+        } else if (isFinal(status)) {
             result.error = "Mzinga refused the records: " + message(status, response.body());
         } else {
             throw new IOException("Mzinga can't take the records now: " + message(status, response.body()));
@@ -130,7 +148,7 @@ final class UpsertClient {
         }
     }
 
-    private static String message(int status, byte[] body) {
+    static String message(int status, byte[] body) {
         String text = new String(body, StandardCharsets.UTF_8);
         try {
             JsonNode message = JSON.readTree(text).path("errors").path(0).path("message");
@@ -141,7 +159,7 @@ final class UpsertClient {
         return "HTTP " + status + " " + shorten(text);
     }
 
-    private static String shorten(String text) {
+    static String shorten(String text) {
         return text.length() > 1000 ? text.substring(0, 1000) + "..." : text;
     }
 }

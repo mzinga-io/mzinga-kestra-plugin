@@ -200,7 +200,7 @@ final class PageReader {
             root.fieldNames().forEachRemaining(names::add);
             throw new IllegalStateException("Page " + page + " has no list "
                 + (isSet(r.items()) ? "in " + r.items() : "as its answer")
-                + (names.isEmpty() ? "." : ". Its fields: " + shorten(String.join(", ", names))));
+                + (names.isEmpty() ? "." : ". Its fields: " + shorten(String.join(", ", names))) + reason(root));
         }
         for (JsonNode item : items) {
             all.append(count++ == 0 ? "" : ",").append(item);
@@ -350,6 +350,16 @@ final class PageReader {
     private String withoutSecret(String message) {
         return r.secretQuery() == null ? message
             : message.replace(encode(r.secretQuery().getValue()), "***").replace(r.secretQuery().getValue(), "***");
+    }
+
+    /** Some systems, such as Slack, answer 200 and say in a field what went wrong. */
+    private static String reason(JsonNode root) {
+        for (String name : List.of("error", "message")) {
+            if (root.path(name).isTextual()) {
+                return ". The " + name + ": " + shorten(root.path(name).asText());
+            }
+        }
+        return "";
     }
 
     private static boolean isSet(String value) {

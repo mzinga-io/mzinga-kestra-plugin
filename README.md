@@ -5,13 +5,13 @@
 | Part | What | Status |
 |---|---|---|
 | [`image/`](image/) | `ghcr.io/mzinga-io/mzinga-kestra`: Kestra's official `slim` image with a fixed set of plugins | released; Mzinga 2.3 uses it |
-| [`image/mzinga-plugin/`](image/mzinga-plugin/) | Kestra tasks that write to a Mzinga collection and read all pages of an API | in the image; not published on its own yet |
+| [`image/mzinga-plugin/`](image/mzinga-plugin/) | Kestra tasks that write to a Mzinga collection, read all pages of an API and work with files | in the image; not published on its own yet |
 
 ## The image
 
 It is Kestra 2.0, the long-term support line, open-source edition, for amd64 and arm64. Kestra itself is not changed.
 
-**Plugins:** JSON transformation (JSONata), AMQP, Kafka, email, AI and [Mzinga](#the-mzinga-tasks). The exact versions are in [`plugins.lock`](image/plugins.lock).
+**Plugins:** JSON transformation (JSONata), AMQP, Kafka, email, AI, file formats (CSV, Excel, JSON, XML, Parquet) and [Mzinga](#the-mzinga-tasks). The exact versions are in [`plugins.lock`](image/plugins.lock).
 
 **Kafka:** the image supports JSON and text messages, not Protobuf. We remove three Protobuf libraries from Kestra's Kafka plugin, because their licence (Confluent Community License) is not open source.
 
@@ -99,6 +99,26 @@ The task fails when a later attempt can succeed: network errors and the answers 
 - **Sign-in:** `options.auth` and `headers` (a JSON object) are sent with every page. A key in the address goes in `secretQueryName` and `secretQueryValue`. Set `logLevel: INFO` then: Kestra logs addresses at DEBUG.
 
 Outputs: `body` (the list, as JSON text), `code`, `headers`, `pages` and `items`. When the first page is refused (4xx), the task succeeds with that `code` and the answer in `body`.
+
+### Files
+
+Between tasks, a file is its address in Kestra's storage (`uri`).
+
+| Task | What | Main properties | Outputs |
+|---|---|---|---|
+| `ReadFile` | Copies the file of a Mzinga document | `url`, `apiKey`, `collection`, `documentId` | `uri`, `name`, `contentType`, `size`, `document` |
+| `SaveFile` | Creates a Mzinga document with a file, or replaces the file of `documentId` | `url`, `apiKey`, `collection`, `from`, `name`, `data`, `idempotencyKey` | `document` |
+| `FileRequest` | Sends a file, or a form with files, to an API; saves an answer as a file | `uri`, `method`, `form` or `file`, `saveAnswer`, `options` | `code`, `headers`, `body` or `uri` |
+| `WriteRows` | Records as CSV, or prepared for Kestra's Excel, Parquet and XML tasks | `records`, `format`, `separator` | `uri`, `rows`, `schema` |
+| `ReadText` | The content of a file | `from`, `as` (`TEXT`, `JSON`, `JSON_LINES`, `BASE64`), `charset` | `text` |
+| `Zip`, `Unzip` | Packs files, takes them out | `files`; `from` | `uri`; `files` |
+| `MarkdownToHtml` | Markdown, with tables, as HTML. HTML in the text is shown as text | `text` | `html` |
+
+- **From Mzinga 2.4:** `SaveFile` needs its `save-file` address.
+- **Limits:** 100 MB for files (5 MB for `ReadText`); change it with `maxSize`. At most 1,000 files in a zip file.
+- **Retries:** `ReadFile`, `SaveFile` and `FileRequest` fail when a later attempt can succeed, so they need a `retry`. With `failOnRefusal: false`, every other error is in the output `error`, and the task succeeds.
+- **Servers:** Kestra's list of denied addresses applies to `FileRequest`. Redirects are not followed.
+- **Why `WriteRows`:** Kestra's own CSV task mixes up columns when records differ, and its Parquet task needs a schema.
 
 The code is compiled and tested in the image build, against the Kestra in the image.
 

@@ -145,6 +145,57 @@ check "pages: reads until a page is empty" "1 2 200" "$(run pages | jq -r .outpu
 id=$(run pages-denied | jq -r .id)
 check "pages: denied address is refused" 1 "$(kestra "$api/main/logs/$id" | jq '[.[]|select(.message|test("denied list"))]|length|if .>0 then 1 else 0 end')"
 
+# A table in each format and back; the mail server takes an upload and gives a file.
+types=(CSV:csv.CsvToIon:csv.CsvToIon EXCEL:excel.IonToExcel:excel.ExcelToIon PARQUET:parquet.IonToParquet:parquet.ParquetToIon XML:xml.IonToXml:xml.XmlToIon)
+for t in "${types[@]}"; do IFS=: read -r f to back <<<"$t"
+  extra="" middle="" table=outputs.rows.uri found=outputs.back.uri
+  if [ "$f" = PARQUET ]; then extra=", schema: '{{ outputs.rows.schema }}', nullValues: ['-']"; fi
+  if [ "$f" = EXCEL ]; then found="outputs.back.uris | values | first"; fi
+  if [ "$f" != CSV ]; then
+    table=outputs.rows2.uri
+    middle="  - {id: ion, type: io.kestra.plugin.serdes.json.JsonToIon, from: '{{ outputs.rows.uri }}', newLine: true}
+  - {id: rows2, type: io.kestra.plugin.serdes.$to, from: '{{ outputs.ion.uri }}'$extra}"
+  fi
+  check "files: $f, flow accepted" 200 "$(create <<Y
+id: files-$f
+namespace: smoke
+tasks:
+  - {id: rows, type: io.mzinga.plugin.kestra.WriteRows, format: $f, records: '[{"a": 1, "b": "NA"}, {"c": "è", "a": 1766838123456}]'}
+$middle
+  - {id: back, type: io.kestra.plugin.serdes.$back, from: "{{ $table }}"}
+  - {id: lines, type: io.kestra.plugin.serdes.json.IonToJson, from: "{{ $found }}", newLine: true}
+  - {id: text, type: io.mzinga.plugin.kestra.ReadText, from: "{{ outputs.lines.uri }}", as: JSON_LINES}
+outputs: [{id: text, type: STRING, value: "{{ outputs.text.text }}"}]
+Y
+)"
+  check "files: $f, there and back" "NA è 1766838123456" "$(run files-$f | jq -r '.outputs.text | fromjson | "\(.[0].b) \(.[1].c) \(.[1].a | tonumber + 0)"')"
+done
+check "files: flow accepted" 200 "$(create <<'Y'
+id: files
+namespace: smoke
+tasks:
+  - {id: html, type: io.mzinga.plugin.kestra.MarkdownToHtml, text: "# Hi"}
+  - {id: write, type: io.kestra.plugin.core.storage.Write, content: "{{ outputs.html.html }}"}
+  - {id: zip, type: io.mzinga.plugin.kestra.Zip, files: '[{"name": "a.html", "uri": "{{ outputs.write.uri }}"}]'}
+  - {id: unzip, type: io.mzinga.plugin.kestra.Unzip, from: "{{ outputs.zip.uri }}"}
+  - {id: text, type: io.mzinga.plugin.kestra.ReadText, from: "{{ fromJson(outputs.unzip.files)[0].uri }}"}
+  - {id: send, type: io.mzinga.plugin.kestra.FileRequest, uri: "http://mail:8025/api/v1/send", method: POST, form: '{"file": {"name": "è.html", "uri": "{{ outputs.write.uri }}"}}'}
+  - {id: get, type: io.mzinga.plugin.kestra.FileRequest, uri: "http://mail:8025/api/v1/info", saveAnswer: true}
+  - {id: denied, type: io.mzinga.plugin.kestra.FileRequest, uri: "http://127.0.0.1:8081/health", failOnRefusal: false}
+  - {id: read, type: io.mzinga.plugin.kestra.ReadFile, url: "http://mail:8025", collection: files, apiKey: "{{ secret('BROKER') }}", documentId: "1", failOnRefusal: false}
+  - {id: save, type: io.mzinga.plugin.kestra.SaveFile, url: "http://mail:8025", collection: files, apiKey: "{{ secret('BROKER') }}", from: "{{ outputs.write.uri }}", name: a.html, failOnRefusal: false}
+outputs:
+  - {id: text, type: STRING, value: "{{ outputs.text.text | trim }}"}
+  - {id: codes, type: STRING, value: "{{ outputs.send.code }} {{ outputs.get.code }} {{ outputs.get.name }}"}
+  - {id: errors, type: STRING, value: "{{ outputs.denied.error }} | {{ outputs.read.error }} | {{ outputs.save.error }}"}
+Y
+)"
+files=$(run files)
+check "files: Markdown, zip and back" "<h1>Hi</h1>" "$(jq -r .outputs.text <<<"$files")"
+check "files: sends a form, saves an answer" "400 200 info" "$(jq -r .outputs.codes <<<"$files")"
+check "files: denied address is refused, Mzinga's answers are reported" true \
+  "$(jq -r '.outputs.errors | if test("denied list.*\\|.*404.*\\|.*404"; "p") then true else . end' <<<"$files")"
+
 # The mail server stands in for an AI provider: it answers 404.
 check "ai: flows accepted" "200 200 200" "$(for t in 'completion.ChatCompletion, messages: [{type: USER, content: hi}]' \
   'completion.Classification, prompt: hi, classes: [a, b]' 'completion.JSONStructuredExtraction, prompt: hi, schemaName: s, jsonFields: [a]'; do create <<Y
