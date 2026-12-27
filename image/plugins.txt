@@ -7,3 +7,7 @@ io.kestra.plugin:plugin-kafka
 io.kestra.plugin:plugin-email
 io.kestra.plugin:plugin-ai
 io.kestra.plugin:plugin-serdes
+io.kestra.plugin:plugin-aws
+io.kestra.plugin:plugin-gcp
+io.kestra.plugin:plugin-azure
+io.kestra.plugin:plugin-alibaba

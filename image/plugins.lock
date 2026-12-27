@@ -4,3 +4,7 @@ io.kestra.plugin plugin-kafka 1.17.1 85760234cc6aeb4d01d554c99d4db9eda160b435074
 io.kestra.plugin plugin-email 1.6.11 24f72aac7e7e61a18bbf0214fea2be39f5729f5284f151cf02f9bf764f8979db
 io.kestra.plugin plugin-ai 2.11.0 dc44d86b68e5c6183bb70af080ad3d0db2e7fd9fdc32e2157e5e12caf0014225
 io.kestra.plugin plugin-serdes 2.3.15 459d3a22216fb507a8514c243fc39b931f2c423cb6b26d6d080d3713cbce6251
+io.kestra.plugin plugin-aws 4.3.1 696e0f29d0ed49c0f654fea56c83124b610ff28f20472099fa44389b71f8ebb2
+io.kestra.plugin plugin-gcp 2.21.2 0f752b8c218750c8ecaa8b333587fd9e3e73d2d4be3afaa667bca94dd3f0470f
+io.kestra.plugin plugin-azure 3.10.1 c3b91e3ed4a1c5fe68dfe04f11f7fd522d3bcada1f66c5842873f3556bdfd2ec
+io.kestra.plugin plugin-alibaba 1.6.2 9b25bb2090d9bbc89636e6ef36d8cd09ebb3a84a5aa03a24eeacfd3dbbacadc5

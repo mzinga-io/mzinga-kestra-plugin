@@ -2,3 +2,5 @@
 # group:artifact  licence and where it is stated
 com.sun.xml.bind.jaxb:isorelax  MIT, stated on https://sourceforge.net/projects/iso-relax/ (checked 2026-12-23)
 io.weaviate:client  BSD-3-Clause, https://github.com/weaviate/java-client/blob/5.5.0/LICENSE; the POM calls it "Weaviate B.V. License" (checked 2026-12-24)
+jaxen:jaxen  BSD-3-Clause style ("Jaxen License"), https://github.com/jaxen-xpath/jaxen/blob/master/LICENSE.txt (checked 2026-12-27)
+org.jacoco:org.jacoco.agent.rt  EPL-2.0, stated in the parent org.jacoco:org.jacoco.build:0.8.8 (checked 2026-12-27)

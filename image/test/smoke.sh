@@ -7,7 +7,7 @@ set -euo pipefail
 image=$1; n=mzks-$$; ns=smoke; failed=0
 api=http://localhost:8080/api/v1; auth=smoke@example.com:Test-Only-1
 
-cleanup() { docker rm -fv $n-kestra $n-rabbitmq $n-kafka $n-mail >/dev/null 2>&1 || true; docker network rm $n >/dev/null 2>&1 || true; }
+cleanup() { docker rm -fv $n-kestra $n-rabbitmq $n-kafka $n-mail $n-s3 >/dev/null 2>&1 || true; docker network rm $n >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 # curl runs inside the container: no published port needed on the build machine.
 kestra() { docker exec -i $n-kestra curl -sS -m 60 -u "$auth" "$@"; }
@@ -27,6 +27,7 @@ docker network create $n >/dev/null
 docker run -d --name $n-rabbitmq --network $n --network-alias rabbitmq --memory 400m \
   -e RABBITMQ_DEFAULT_USER=smoke -e RABBITMQ_DEFAULT_PASS=smoke rabbitmq:4-alpine >/dev/null
 docker run -d --name $n-mail --network $n --network-alias mail --memory 100m axllent/mailpit:v1.28 >/dev/null
+docker run -d --name $n-s3 --network $n --network-alias s3 --memory 500m adobe/s3mock:5.2.3 >/dev/null
 docker run -d --name $n-kafka --network $n --network-alias kafka --memory 700m \
   -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker,controller -e KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093 \
   -e KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093 -e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092 \
@@ -195,6 +196,29 @@ check "files: Markdown, zip and back" "<h1>Hi</h1>" "$(jq -r .outputs.text <<<"$
 check "files: sends a form, saves an answer" "400 200 info" "$(jq -r .outputs.codes <<<"$files")"
 check "files: denied address is refused, Mzinga's answers are reported" true \
   "$(jq -r '.outputs.errors | if test("denied list.*\\|.*404.*\\|.*404"; "p") then true else . end' <<<"$files")"
+
+# Cloud storage: S3 there and back, against a server that doesn't check signatures. The mail server stands in for the other clouds: it has no such address.
+s3='region: eu-west-1, endpointOverride: "http://s3:9090", forcePathStyle: true, accessKeyId: smoke, secretKeyId: smoke-secret, bucket: smoke'
+check "clouds: flow accepted" 200 "$(create <<Y
+id: clouds
+namespace: smoke
+tasks:
+  - {id: write, type: io.kestra.plugin.core.storage.Write, content: "ciao"}
+  - {id: bucket, type: io.kestra.plugin.aws.s3.CreateBucket, $s3}
+  - {id: up, type: io.kestra.plugin.aws.s3.Upload, $s3, from: "{{ outputs.write.uri }}", key: "a/è b.txt"}
+  - {id: list, type: io.kestra.plugin.aws.s3.List, $s3, prefix: "a/"}
+  - {id: down, type: io.kestra.plugin.aws.s3.Download, $s3, key: "{{ outputs.list.objects[0].key }}"}
+  - {id: text, type: io.mzinga.plugin.kestra.ReadText, from: "{{ outputs.down.uri }}"}
+  - {id: azure, type: io.kestra.plugin.azure.storage.blob.List, allowFailure: true, endpoint: "http://mail:8025", sharedKeyAccountName: smoke, sharedKeyAccountAccessKey: c21va2U=, container: smoke}
+  - {id: alibaba, type: io.kestra.plugin.alibaba.oss.List, allowFailure: true, endpointOverride: "http://mail:8025", region: eu-central-1, accessKeyId: smoke, accessKeySecret: smoke, bucket: smoke}
+  - {id: google, type: io.kestra.plugin.gcp.gcs.List, allowFailure: true, projectId: smoke, serviceAccount: "{}", from: "gs://smoke/"}
+outputs: [{id: text, type: STRING, value: "{{ outputs.text.text }}"}]
+Y
+)"
+clouds=$(run clouds)
+check "clouds: S3 there and back" ciao "$(jq -r .outputs.text <<<"$clouds")"
+check "clouds: Azure, Alibaba and Google run, and fail" "WARNING WARNING WARNING" \
+  "$(jq -r '[.taskRunList[]|select(.taskId|test("azure|alibaba|google")).state.current]|join(" ")' <<<"$clouds")"
 
 # The mail server stands in for an AI provider: it answers 404.
 check "ai: flows accepted" "200 200 200" "$(for t in 'completion.ChatCompletion, messages: [{type: USER, content: hi}]' \
