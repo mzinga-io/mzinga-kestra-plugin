@@ -1,7 +1,5 @@
 package io.mzinga.plugin.kestra;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.kestra.core.exceptions.IllegalVariableEvaluationException;
 import io.kestra.core.http.HttpRequest;
 import io.kestra.core.http.client.HttpClient;
@@ -55,8 +53,6 @@ import lombok.experimental.SuperBuilder;
         next: LINK_HEADER
     """))
 public class RequestPages extends Task implements RunnableTask<RequestPages.Output> {
-    private static final ObjectMapper JSON = new ObjectMapper();
-
     @Schema(title = "Address of the first page")
     @NotNull
     private Property<String> uri;
@@ -136,19 +132,19 @@ public class RequestPages extends Task implements RunnableTask<RequestPages.Outp
         if (!verb.equals("GET") && !verb.equals("POST")) {
             throw new IllegalArgumentException("method: use GET or POST");
         }
-        String queryName = text(runContext, secretQueryName);
+        String queryName = TaskFiles.text(runContext, secretQueryName);
         PageReader.Request request = new PageReader.Request(
             URI.create(runContext.render(uri).as(String.class).orElseThrow()),
-            text(runContext, body), how, text(runContext, items), text(runContext, nextField), text(runContext, nextHeader),
-            text(runContext, parameter),
+            TaskFiles.text(runContext, body), how, TaskFiles.text(runContext, items), TaskFiles.text(runContext, nextField), TaskFiles.text(runContext, nextHeader),
+            TaskFiles.text(runContext, parameter),
             runContext.render(parameterIn).as(PageReader.ParameterIn.class).orElse(PageReader.ParameterIn.QUERY),
             runContext.render(first).as(Integer.class).orElse(how == PageReader.Next.OFFSET ? 0 : 1),
-            text(runContext, moreField), text(runContext, lastField),
+            TaskFiles.text(runContext, moreField), TaskFiles.text(runContext, lastField),
             runContext.render(maxPages).as(Integer.class).orElse(100),
             runContext.render(maxSize).as(Long.class).orElse(20_000_000L),
             runContext.render(servers).asList(String.class),
             queryName == null ? null : Map.entry(queryName, runContext.render(secretQueryValue).as(String.class).orElse("")));
-        Map<String, List<String>> sent = headers(text(runContext, headers));
+        Map<String, List<String>> sent = TaskFiles.headers(TaskFiles.text(runContext, headers));
         String type = runContext.render(contentType).as(String.class).orElse("application/json");
         HttpConfiguration configuration = (options == null ? HttpConfiguration.builder() : options.toBuilder())
             .allowFailed(Property.ofValue(true)).followRedirects(Property.ofValue(false)).build();
@@ -198,22 +194,6 @@ public class RequestPages extends Task implements RunnableTask<RequestPages.Outp
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-    }
-
-    private static Map<String, List<String>> headers(String json) throws IOException {
-        Map<String, List<String>> headers = new HashMap<>();
-        if (json != null && !json.isBlank()) {
-            JsonNode root = JSON.readTree(json);
-            if (!root.isObject()) {
-                throw new IllegalArgumentException("headers: a JSON object is needed");
-            }
-            root.fields().forEachRemaining(h -> headers.put(h.getKey(), List.of(h.getValue().asText())));
-        }
-        return headers;
-    }
-
-    private static String text(RunContext runContext, Property<String> property) throws IllegalVariableEvaluationException {
-        return runContext.render(property).as(String.class).filter(s -> !s.isEmpty()).orElse(null);
     }
 
     @Builder

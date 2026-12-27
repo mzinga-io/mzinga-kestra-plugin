@@ -37,8 +37,11 @@ FROM kestra/kestra:v2.0.17-slim@sha256:2450d9c2b1e22974c255ad8bd78cc4bfcf28b3d51
 FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk-alpine@sha256:22edbb1021420ae6e248519d1af07577742314d67d4c60fcbb2e285b7e47fa78 AS mzinga-plugin
 ADD --checksum=sha256:3488a4e9994c26596baaceebee58cad36a50e3bdaec5be72b5834d3c3b560306 https://repo1.maven.org/maven2/org/projectlombok/lombok/1.18.42/lombok-1.18.42.jar /lombok.jar
 COPY --from=kestra /app/kestra /kestra.jar
+# Markdown with tables (BSD-2-Clause), part of our plugin.
+ADD --checksum=sha256:9f92ba931b9318d091f3491291858eb61b518b0b554cb79520cf645d55c3b533 https://repo1.maven.org/maven2/org/commonmark/commonmark/0.33.0/commonmark-0.33.0.jar /libraries/
+ADD --checksum=sha256:0c7d4dd4a65e76526f5ab6f8a5ad5c6148f8bd4d9b48b021ea4529088070cb19 https://repo1.maven.org/maven2/org/commonmark/commonmark-ext-gfm-tables/0.33.0/commonmark-ext-gfm-tables-0.33.0.jar /libraries/
 COPY mzinga-plugin/ /src/
-RUN /src/build.sh /kestra.jar /lombok.jar /mzinga-kestra-plugin.jar
+RUN /src/build.sh /kestra.jar /lombok.jar /libraries /mzinga-kestra-plugin.jar
 
 FROM kestra
 COPY --from=mzinga-plugin --chown=root:root --chmod=0444 /mzinga-kestra-plugin.jar /app/plugins/
