@@ -17,6 +17,13 @@ POM = "{http://maven.apache.org/POM/4.0.0}"
 # Compiled from this repository (Apache-2.0), with one library; nothing else may be in it.
 OWN = "mzinga-kestra-plugin.jar"
 OWN_CONTENTS = ("io/mzinga/", "org/commonmark/")
+# Libraries packed without Maven metadata, checked by a person on 2026-12-28; anything else in the file is a problem.
+# Kestra's code, Trino's driver and most of what it holds are Apache-2.0; jakarta (annotations) is EPL-2.0.
+TRINO = "io/trino/jdbc/$internal/"
+REPACKED = {
+    "plugin-jdbc-trino": ("io/kestra/plugin/jdbc/", re.compile(r"io/trino/jdbc/[^$/][^/]*$"), *(TRINO + name for name in (
+        "airlift/", "client/", "dev/failsafe/", "guava/", "jackson/", "jakarta/", "joda/", "kotlin/", "okhttp3/", "okio/", "opentelemetry/"))),
+}
 # First match wins. None: not OSI-approved.
 KNOWN = [
     (r"confluent community|sspl|server side public|business source|\bbusl\b|commons clause|elastic license", None),
@@ -97,7 +104,13 @@ def main():
                 with zipfile.ZipFile(jar) as archive:
                     foreign = [n for n in archive.namelist() if n.endswith((".class", ".jar")) and not n.startswith(OWN_CONTENTS)]
                 problems += [f"{jar.name}: {n} isn't ours" for n in foreign]
-            if not found:
+            repacked = next((known for name, known in REPACKED.items() if name in jar.name), None)
+            if repacked:
+                with zipfile.ZipFile(jar) as archive:
+                    unknown = [n for n in archive.namelist() if n.endswith((".class", ".jar")) and not any(
+                        k.match(n) if isinstance(k, re.Pattern) else n.startswith(k) for k in repacked)]
+                problems += [f"{jar.name}: {n} is not one of the checked libraries" for n in unknown[:20]]
+            elif not found:
                 problems.append(f"{jar.name}: no library metadata at all")
             count = collections.Counter()
             for library, (licence, ok) in zip(found, pool.map(lambda x: classify(statements(*x)), found)):
