@@ -78,6 +78,32 @@ test/smoke.sh mzinga-kestra:local   # starts it and runs one flow per plugin
 
 The task fails when a later attempt can succeed: network errors and the answers 408, 409, 425, 429 and 5xx. That is why it needs a `retry`. Outputs: `created`, `updated`, `deleted`, `notFound`, `failed` and `error`.
 
+### Translation
+
+`io.mzinga.plugin.kestra.Translation` takes the texts of a document that need a translation, and saves the translated ones. The translation itself is a step between the two, with DeepL or an AI. Mzinga's "Translate" step makes all of this; use the task yourself only in flows of your own. Needs Mzinga 2.5.
+
+```yaml
+- id: texts
+  type: io.mzinga.plugin.kestra.Translation
+  operation: TEXTS   # then SAVE, with the translated texts
+  url: https://mzinga.example.com
+  apiKey: "{{ secret('MZINGA_API_KEY') }}"
+  collection: stories
+  request: '{"id": "1", "from": "en", "to": "it"}'
+  retry: {type: exponential, interval: PT1S, maxInterval: PT30S, maxAttempts: 25}
+```
+
+| Property | Default | What |
+|---|---|---|
+| `url`, `collection`, `apiKey`, `operation`, `request` | | Required. `request` is JSON, see below |
+| `origin`, `correlationId`, `hops`, `failOnRefusal`, `requestTimeout` | | As in `Upsert` |
+
+- **Both requests** have `id`, `from`, `to`, and optionally `fields` (names; default: every text that has languages) and `replaceCorrections`.
+- **`TEXTS`** also takes `maxCharacters` for a batch, and answers with `units` and `batches`. Each batch has `texts`, a list of `{ id, text }`.
+- **`SAVE`** also takes the `units` as they came, the translated `texts` in the same form, and `saveAs`: `draft` (default), `publish` or `keep`. Marks such as `<x id="1">…</x>` and `<n/>` must still be in the texts.
+
+Outputs: `answer`, Mzinga's answer as JSON text, and `error`. It fails, and needs a `retry`, in the same cases as `Upsert`.
+
 ### RequestPages
 
 `io.mzinga.plugin.kestra.RequestPages` reads a list that an API gives page by page, and returns all items as one JSON list.

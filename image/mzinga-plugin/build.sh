@@ -13,8 +13,8 @@ for test in UpsertClientTest PageReaderTest FilesTest; do
   java -cp "$1:$classes:$tests" "io.mzinga.plugin.kestra.$test"
 done
 mkdir -p "$classes/META-INF/services"
-for task in Upsert RequestPages ReadFile SaveFile WriteRows ReadText Zip Unzip MarkdownToHtml FileRequest; do
+for task in Upsert RequestPages ReadFile SaveFile WriteRows ReadText Zip Unzip MarkdownToHtml FileRequest Translation; do
   echo "io.mzinga.plugin.kestra.$task"
 done > "$classes/META-INF/services/io.kestra.core.models.Plugin"
-printf 'X-Kestra-Name: mzinga-kestra-plugin\nX-Kestra-Title: Mzinga\nX-Kestra-Group: io.mzinga.plugin.kestra\nX-Kestra-Description: Write to Mzinga collections, read all pages of an API, work with files.\nX-Kestra-License: OPEN_SOURCE\nX-Kestra-Version: %s\n' "$version" > /tmp/manifest
+printf 'X-Kestra-Name: mzinga-kestra-plugin\nX-Kestra-Title: Mzinga\nX-Kestra-Group: io.mzinga.plugin.kestra\nX-Kestra-Description: Write to Mzinga collections, translate documents, read all pages of an API, work with files.\nX-Kestra-License: OPEN_SOURCE\nX-Kestra-Version: %s\n' "$version" > /tmp/manifest
 jar --create --file "$4" --manifest /tmp/manifest -C "$classes" .

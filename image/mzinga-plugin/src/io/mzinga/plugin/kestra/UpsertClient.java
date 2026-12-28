@@ -59,15 +59,45 @@ final class UpsertClient {
             + (r.locale() == null || r.locale().isBlank() ? "" : "?locale=" + URLEncoder.encode(r.locale(), StandardCharsets.UTF_8)));
         List<JsonNode> records = records(r.records());
         Result result = new Result();
-        // Redirects are not followed: they would carry the key to another server.
-        try (HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
-            .version(HttpClient.Version.HTTP_1_1)
-            .followRedirects(HttpClient.Redirect.NEVER).build()) {
+        try (HttpClient http = client()) {
             for (int from = 0; from < records.size() && result.error == null; from += MAX_RECORDS) {
                 call(http, uri, r, records.subList(from, Math.min(from + MAX_RECORDS, records.size())), from, result);
             }
         }
         return result;
+    }
+
+    /** Redirects are not followed: they would carry the key to another server. */
+    private static HttpClient client() {
+        return HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
+            .version(HttpClient.Version.HTTP_1_1)
+            .followRedirects(HttpClient.Redirect.NEVER).build();
+    }
+
+    /** {@code error} is set, and {@code body} not, when Mzinga refused for good. */
+    record Answer(String body, String error) {}
+
+    /** One call to an endpoint of a collection. */
+    static Answer post(String url, String collection, String path, String apiKey, String body, Source source,
+                       Duration timeout) throws IOException, InterruptedException {
+        checkCollection(collection);
+        HttpRequest.Builder request = HttpRequest
+            .newBuilder(URI.create(url.replaceAll("/+$", "") + "/api/" + collection + "/" + path)).timeout(timeout)
+            .header("Content-Type", "application/json")
+            .header("Authorization", "api-clients API-Key " + apiKey)
+            .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
+        addContext(request, null, source);
+        try (HttpClient http = client()) {
+            HttpResponse<byte[]> response = http.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
+            int status = response.statusCode();
+            if (status == 200) {
+                return new Answer(new String(response.body(), StandardCharsets.UTF_8), null);
+            }
+            if (isFinal(status)) {
+                return new Answer(null, "Mzinga refused: " + message(status, response.body()));
+            }
+            throw new IOException("Mzinga can't do it now: " + message(status, response.body()));
+        }
     }
 
     static void checkCollection(String collection) {
