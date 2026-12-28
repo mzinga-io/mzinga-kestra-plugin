@@ -123,11 +123,11 @@ check "email: received" 1 "$(docker exec $n-kestra curl -s http://mail:8025/api/
 check "mzinga: flow accepted" 200 "$(create <<'Y'
 id: mzinga
 namespace: smoke
-tasks: [{id: t, type: io.mzinga.plugin.kestra.Upsert, url: "http://mail:8025", collection: contacts, apiKey: "{{ secret('BROKER') }}", records: '{"code": "1"}', idempotencyKey: "{{ execution.id }}", failOnRefusal: false}]
-outputs: [{id: error, type: STRING, value: "{{ outputs.t.error }}"}]
+tasks: [{id: t, type: io.mzinga.plugin.kestra.Upsert, url: "http://mail:8025", collection: contacts, apiKey: "{{ secret('BROKER') }}", records: '{"code": "1"}', idempotencyKey: "{{ execution.id }}", failOnRefusal: false}, {id: byId, type: io.mzinga.plugin.kestra.Upsert, url: "http://mail:8025", collection: stories, apiKey: "{{ secret('BROKER') }}", records: '{"id": "1"}', byId: true, saveAs: DRAFT, locale: it, origin: pipeline/smoke, failOnRefusal: false}]
+outputs: [{id: error, type: STRING, value: "{{ outputs.t.error }} {{ outputs.byId.error }}"}]
 Y
 )"
-check "mzinga: calls the server and reports its answer" 1 "$(run mzinga | jq -r '.outputs.error | if test("404") then 1 else . end')"
+check "mzinga: calls the server and reports its answer" 1 "$(run mzinga | jq -r '.outputs.error | if ([scan("404")] | length) == 2 then 1 else . end')"
 
 # Mailpit's API: a list with an offset, like many others. One mail was sent above.
 check "pages: flows accepted" "200 200" "$(create <<'Y'

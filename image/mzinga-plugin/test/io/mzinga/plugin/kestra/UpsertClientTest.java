@@ -11,7 +11,7 @@ import java.util.Objects;
 
 /** Runs during the image build against a small HTTP server, without a test framework. */
 public final class UpsertClientTest {
-    record Call(String path, String auth, String key, String hops, String correlation, String body) {}
+    record Call(String path, String auth, String key, String hops, String correlation, String origin, String body) {}
 
     private static final List<Call> calls = new ArrayList<>();
     private static int status;
@@ -25,7 +25,7 @@ public final class UpsertClientTest {
         server.createContext("/", x -> {
             var h = x.getRequestHeaders();
             calls.add(new Call(x.getRequestURI().toString(), h.getFirst("Authorization"), h.getFirst("Idempotency-Key"),
-                h.getFirst("X-Mzinga-Hops"), h.getFirst("X-Correlation-Id"),
+                h.getFirst("X-Mzinga-Hops"), h.getFirst("X-Correlation-Id"), h.getFirst("X-Mzinga-Origin"),
                 new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
             byte[] b = answer.getBytes(StandardCharsets.UTF_8);
             if (status == 302) {
@@ -48,7 +48,19 @@ public final class UpsertClientTest {
         reply(200, "{\"created\":1,\"updated\":2,\"deleted\":3,\"notFound\":4,\"failed\":0}");
         var r = send("{\"code\":\"a\"}", "p:e");
         equal("counts", "1 2 3 4 0 null", r.created + " " + r.updated + " " + r.deleted + " " + r.notFound + " " + r.failed + " " + r.error);
-        equal("request", new Call("/api/contacts/upsert", "api-clients API-Key k1", "p:e", "3", "c-1", "{\"docs\":[{\"code\":\"a\"}]}"), calls.get(0));
+        equal("request", new Call("/api/contacts/upsert", "api-clients API-Key k1", "p:e", "3", "c-1", "pipeline/p", "{\"docs\":[{\"code\":\"a\"}]}"), calls.get(0));
+
+        reply(200, "{\"updated\":1}");
+        equal("by Mzinga ID", 1, change("pt-BR", "draft", "pipeline/p").updated);
+        equal("change", "/api/contacts/change?locale=pt-BR {\"docs\":[{\"id\":\"1\"}],\"saveAs\":\"draft\"}", calls.get(0).path() + " " + calls.get(0).body());
+        change("a&b=c", "keep", null);
+        equal("a language can't add parameters", "/api/contacts/change?locale=a%26b%3Dc null", calls.get(1).path() + " " + calls.get(1).origin());
+        try {
+            change(null, "keep", "a b");
+            throw new AssertionError("origin with a space: no error");
+        } catch (IllegalArgumentException e) {
+            equal("origin that Mzinga would drop", true, e.getMessage().startsWith("origin"));
+        }
 
         reply(200, "{\"created\":1}");
         send("[" + "{},".repeat(1200) + "{}]", "p:e");
@@ -94,7 +106,12 @@ public final class UpsertClientTest {
 
     private static UpsertClient.Result send(String records, String collection, String key) throws Exception {
         return UpsertClient.send(new UpsertClient.Request("http://127.0.0.1:" + port + "/", collection, "k1", records,
-            key, "c-1", 2, Duration.ofSeconds(5)));
+            null, null, key, new UpsertClient.Source("pipeline/p", "c-1", 2), Duration.ofSeconds(5)));
+    }
+
+    private static UpsertClient.Result change(String locale, String saveAs, String origin) throws Exception {
+        return UpsertClient.send(new UpsertClient.Request("http://127.0.0.1:" + port, "contacts", "k1", "{\"id\":\"1\"}",
+            locale, saveAs, null, new UpsertClient.Source(origin, null, null), Duration.ofSeconds(5)));
     }
 
     private static void fails(String what, String message, String records, String collection, String key) {
