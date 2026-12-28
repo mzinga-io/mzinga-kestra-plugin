@@ -164,9 +164,9 @@ public final class FilesTest {
                 fails("ID " + id, "Not the ID", () -> mzinga.read("files", id, target, 9));
             }
             calls.clear();
-            r = mzinga.save("files", null, "{\"title\":\"è\"}", "è.txt", "text/plain", new ByteArrayInputStream("ab".getBytes()), target, "p:e", "c1", 2);
+            r = mzinga.save("files", null, "{\"title\":\"è\"}", "è.txt", "text/plain", new ByteArrayInputStream("ab".getBytes()), target, "p:e", new UpsertClient.Source("pipeline/p", "c1", 2));
             equal("saved", "{\"id\":\"9\"} null", r.document() + " " + r.error());
-            equal("request", "/api/files/save-file api-clients API-Key k1 p:e c1 3", calls.get(0));
+            equal("request", "/api/files/save-file api-clients API-Key k1 p:e c1 3 pipeline/p", calls.get(0));
             String form = new String(received, StandardCharsets.UTF_8);
             equal("form", true, form.contains("name=\"_payload\"\r\n\r\n{\"data\":{\"title\":\"è\"},\"filename\":\"è.txt\"}\r\n")
                 && form.contains("name=\"file\"; filename=\"è.txt\"\r\nContent-Type: text/plain\r\n\r\nab\r\n--"));
@@ -182,7 +182,7 @@ public final class FilesTest {
     private static FileClient.Result save(FileClient mzinga, String collection, String data) throws Exception {
         Path form = Files.createTempFile("test", "");
         try {
-            return mzinga.save(collection, null, data, "a", "a/b", new ByteArrayInputStream(new byte[0]), form, null, null, null);
+            return mzinga.save(collection, null, data, "a", "a/b", new ByteArrayInputStream(new byte[0]), form, null, new UpsertClient.Source(null, null, null));
         } finally {
             Files.delete(form);
         }
@@ -192,7 +192,7 @@ public final class FilesTest {
         String path = x.getRequestURI().toString();
         var h = x.getRequestHeaders();
         calls.add(path + " " + h.getFirst("Authorization") + (h.containsKey("Idempotency-Key") ? " " + h.getFirst("Idempotency-Key")
-            + " " + h.getFirst("X-Correlation-Id") + " " + h.getFirst("X-Mzinga-Hops") : ""));
+            + " " + h.getFirst("X-Correlation-Id") + " " + h.getFirst("X-Mzinga-Hops") + " " + h.getFirst("X-Mzinga-Origin") : ""));
         received = x.getRequestBody().readAllBytes();
         String document = "{\"filename\":\"%s\",\"mimeType\":\"text/plain\",\"url\":\"%s/uploads/files/%s\"}";
         int status = path.contains("none") || path.contains("private.txt") ? path.contains("none") ? 404 : 403

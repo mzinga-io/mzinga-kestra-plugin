@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -16,7 +17,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/** Calls POST /api/&lt;collection&gt;/upsert of Mzinga. Knows nothing about Kestra. */
+/** Calls POST /api/&lt;collection&gt;/upsert, or /change, of Mzinga. Knows nothing about Kestra. */
 final class UpsertClient {
     /** Mzinga accepts at most this many records per call. */
     static final int MAX_RECORDS = 500;
@@ -26,8 +27,15 @@ final class UpsertClient {
     private static final Pattern IDEMPOTENCY_KEY = Pattern.compile("[A-Za-z0-9._:-]{1,120}");
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    record Request(String url, String collection, String apiKey, String records,
-                   String idempotencyKey, String correlationId, Integer hops, Duration timeout) {}
+    /** The same letters that Mzinga accepts; anything else would be dropped there without a word. */
+    private static final Pattern ORIGIN = Pattern.compile("[A-Za-z0-9._:/@-]{1,128}");
+
+    /** Where a write comes from: Mzinga uses it to stop loops. */
+    record Source(String origin, String correlationId, Integer hops) {}
+
+    /** @param saveAs null: by external ID. Otherwise by Mzinga ID, saved as keep, draft or publish. */
+    record Request(String url, String collection, String apiKey, String records, String locale, String saveAs,
+                   String idempotencyKey, Source source, Duration timeout) {}
 
     /** What Mzinga did. {@code error} is set when it refused the records for good. */
     static final class Result {
@@ -46,7 +54,9 @@ final class UpsertClient {
     static Result send(Request r) throws IOException, InterruptedException {
         checkCollection(r.collection());
         checkIdempotencyKey(r.idempotencyKey());
-        URI uri = URI.create(r.url().replaceAll("/+$", "") + "/api/" + r.collection() + "/upsert");
+        URI uri = URI.create(r.url().replaceAll("/+$", "") + "/api/" + r.collection()
+            + (r.saveAs() == null ? "/upsert" : "/change")
+            + (r.locale() == null || r.locale().isBlank() ? "" : "?locale=" + URLEncoder.encode(r.locale(), StandardCharsets.UTF_8)));
         List<JsonNode> records = records(r.records());
         Result result = new Result();
         // Redirects are not followed: they would carry the key to another server.
@@ -77,7 +87,16 @@ final class UpsertClient {
         return status >= 400 && status < 500 && !TEMPORARY.contains(status);
     }
 
-    static void addContext(HttpRequest.Builder request, String idempotencyKey, String correlationId, Integer hops) {
+    static void addContext(HttpRequest.Builder request, String idempotencyKey, Source source) {
+        String origin = source.origin();
+        if (origin != null && !origin.isBlank()) {
+            if (!ORIGIN.matcher(origin).matches()) {
+                throw new IllegalArgumentException("origin: use 1 to 128 letters, digits and . _ : / @ -");
+            }
+            request.header("X-Mzinga-Origin", origin);
+        }
+        String correlationId = source.correlationId();
+        Integer hops = source.hops();
         if (idempotencyKey != null) {
             request.header("Idempotency-Key", idempotencyKey);
         }
@@ -110,12 +129,15 @@ final class UpsertClient {
         ObjectNode body = JSON.createObjectNode();
         ArrayNode docs = body.putArray("docs");
         records.forEach(docs::add);
+        if (r.saveAs() != null) {
+            body.put("saveAs", r.saveAs());
+        }
         HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(r.timeout())
             .header("Content-Type", "application/json")
             .header("Authorization", "api-clients API-Key " + r.apiKey())
             .POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(body)));
         addContext(request, r.idempotencyKey() == null || from == 0 ? r.idempotencyKey() : r.idempotencyKey() + ":" + from,
-            r.correlationId(), r.hops());
+            r.source());
         HttpResponse<byte[]> response = http.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
         int status = response.statusCode();
         if (status == 200) {

@@ -4,7 +4,7 @@
 
 | Part | What | Status |
 |---|---|---|
-| [`image/`](image/) | `ghcr.io/mzinga-io/mzinga-kestra`: Kestra's official `slim` image with a fixed set of plugins | released; Mzinga uses it from 2.3, and 2.4 needs 0.7.0 |
+| [`image/`](image/) | `ghcr.io/mzinga-io/mzinga-kestra`: Kestra's official `slim` image with a fixed set of plugins | released; Mzinga 2.4 needs 0.7.0, Mzinga 2.5 needs 1.0.0 |
 | [`image/mzinga-plugin/`](image/mzinga-plugin/) | Kestra tasks that write to a Mzinga collection, read all pages of an API and work with files | in the image; not published on its own yet |
 
 ## The image
@@ -69,6 +69,9 @@ test/smoke.sh mzinga-kestra:local   # starts it and runs one flow per plugin
 |---|---|---|
 | `url`, `collection`, `apiKey`, `records` | | Required. Add `"op": "delete"` to a record to delete it. Lists are sent in parts of 500 |
 | `idempotencyKey` | | The same key with the same records writes only once. 1 to 120 letters, digits and `. _ : -` |
+| `locale` | | Language to write. Default: the default language of Mzinga |
+| `byId`, `saveAs` | `false`, `KEEP` | `byId: true`: finds records by their Mzinga ID, in the field `id`, and only changes them. `saveAs`, in collections with drafts: `KEEP` (as it is now), `DRAFT` or `PUBLISH`. Needs Mzinga 2.5 |
+| `origin` | | What writes, e.g. `pipeline/<id>`. Mzinga doesn't start a pipeline for its own changes |
 | `correlationId`, `hops` | | From the event that started the run. With `hops`, Mzinga can stop loops |
 | `failOnRefusal` | `true` | `false`: when Mzinga refuses records, the task succeeds and the output `error` says why |
 | `requestTimeout` | `PT60S` | For one call |
