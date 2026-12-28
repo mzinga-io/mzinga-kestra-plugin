@@ -4,7 +4,7 @@
 
 | Part | What | Status |
 |---|---|---|
-| [`image/`](image/) | `ghcr.io/mzinga-io/mzinga-kestra`: Kestra's official `slim` image with a fixed set of plugins | released; Mzinga 2.3 uses it |
+| [`image/`](image/) | `ghcr.io/mzinga-io/mzinga-kestra`: Kestra's official `slim` image with a fixed set of plugins | released; Mzinga uses it from 2.3, and 2.4 needs 0.7.0 |
 | [`image/mzinga-plugin/`](image/mzinga-plugin/) | Kestra tasks that write to a Mzinga collection, read all pages of an API and work with files | in the image; not published on its own yet |
 
 ## The image
