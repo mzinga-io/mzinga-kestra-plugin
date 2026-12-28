@@ -44,6 +44,12 @@ public final class UpsertClientTest {
         System.out.println("UpsertClient: " + checks + " checks passed");
     }
 
+    private static String translation() throws Exception {
+        var a = UpsertClient.post("http://127.0.0.1:" + port + "/", "stories", "translation/texts", "k1", "{\"id\":\"1\"}",
+            new UpsertClient.Source("pipeline/p", "c-1", 2), Duration.ofSeconds(5));
+        return a.body() + " " + a.error();
+    }
+
     private static void tests() throws Exception {
         reply(200, "{\"created\":1,\"updated\":2,\"deleted\":3,\"notFound\":4,\"failed\":0}");
         var r = send("{\"code\":\"a\"}", "p:e");
@@ -60,6 +66,19 @@ public final class UpsertClientTest {
             throw new AssertionError("origin with a space: no error");
         } catch (IllegalArgumentException e) {
             equal("origin that Mzinga would drop", true, e.getMessage().startsWith("origin"));
+        }
+
+        reply(200, "{\"units\":[]}");
+        equal("translation", "{\"units\":[]} null", translation());
+        equal("its request", new Call("/api/stories/translation/texts", "api-clients API-Key k1", null, "3", "c-1", "pipeline/p", "{\"id\":\"1\"}"), calls.get(0));
+        reply(422, "{\"errors\":[{\"message\":\"title: mark 1 is missing\"}]}");
+        equal("translation refused", "null Mzinga refused: HTTP 422 title: mark 1 is missing", translation());
+        reply(409, "{}");
+        try {
+            translation();
+            throw new AssertionError("409: no error");
+        } catch (java.io.IOException e) {
+            equal("translation again later", true, e.getMessage().contains("HTTP 409"));
         }
 
         reply(200, "{\"created\":1}");
