@@ -11,7 +11,7 @@
 
 It is Kestra 2.0, the long-term support line, open-source edition, for amd64 and arm64. Kestra itself is not changed.
 
-**Plugins:** JSON transformation (JSONata), AMQP, Kafka, email, AI, file formats (CSV, Excel, JSON, XML, Parquet), AWS, Google Cloud, Azure, Alibaba Cloud and [Mzinga](#the-mzinga-tasks). The exact versions are in [`plugins.lock`](image/plugins.lock).
+**Plugins:** JSON transformation (JSONata), AMQP, Kafka, email, AI, file formats (CSV, Excel, JSON, XML, Parquet), AWS, Google Cloud, Azure, Alibaba Cloud, Databricks, Microsoft Fabric, Trino and [Mzinga](#the-mzinga-tasks). The exact versions are in [`plugins.lock`](image/plugins.lock).
 
 **Kafka:** the image supports JSON and text messages, not Protobuf. We remove three Protobuf libraries from Kestra's Kafka plugin, because their licence (Confluent Community License) is not open source.
 
@@ -19,7 +19,9 @@ It is Kestra 2.0, the long-term support line, open-source edition, for amd64 and
 
 **Clouds:** the four plugins have tasks for the storage of each cloud (S3, Cloud Storage, Blob Storage, OSS) and for many of its other services. The AWS plugin also calls the models of Amazon Bedrock. Mzinga's pipelines use the storage tasks and Bedrock. Kestra's list of denied addresses doesn't apply to these plugins either. In names of files in Google Cloud Storage, its plugin reads `+` as a space.
 
-**Size:** 2.3 GB unpacked, mostly the AI and cloud plugins.
+**Data lakes:** BigQuery, Athena and MaxCompute come with the plugins of their clouds; Databricks, Microsoft Fabric and Trino have their own.
+
+**Size:** 2.5 GB unpacked, mostly the AI and cloud plugins.
 
 **Different from Kestra's defaults:** the image doesn't download missing plugins, sends no usage reports, doesn't use Kestra's hosted AI service and creates no example flows.
 
