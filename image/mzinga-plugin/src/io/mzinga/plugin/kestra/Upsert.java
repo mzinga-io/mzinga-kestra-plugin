@@ -10,6 +10,7 @@ import io.kestra.core.runners.RunContext;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
+import java.util.Locale;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -25,7 +26,8 @@ import lombok.experimental.SuperBuilder;
 @Schema(
     title = "Write records to a Mzinga collection.",
     description = "Creates, updates or deletes records by external ID, so it is safe to repeat. The collection needs "
-        + "custom.externalIdField in its definition. The task fails on network errors and on answers that can succeed "
+        + "custom.externalIdField in its definition. With byId it changes records by their Mzinga ID, and never creates "
+        + "one. The task fails on network errors and on answers that can succeed "
         + "later (408, 409, 425, 429 and 5xx): add a retry. Set failOnRefusal to false to tell those apart from "
         + "records that Mzinga refuses for good."
 )
@@ -60,8 +62,23 @@ public class Upsert extends Task implements RunnableTask<Upsert.Output> {
     @NotNull
     private Property<String> records;
 
+    @Schema(title = "Language to write", description = "Default: the default language of Mzinga.")
+    private Property<String> locale;
+
+    @Schema(title = "Find records by their Mzinga ID, in the field id", description = "Then they are only changed. Needs Mzinga 2.5.")
+    @Builder.Default
+    private Property<Boolean> byId = Property.ofValue(false);
+
+    @Schema(title = "With byId, in collections with drafts",
+        description = "KEEP: published stays published, a draft a draft. DRAFT. PUBLISH: with everything the draft has.")
+    @Builder.Default
+    private Property<SaveAs> saveAs = Property.ofValue(SaveAs.KEEP);
+
     @Schema(title = "Same key, same records: written only once", description = "1 to 120 letters, digits and . _ : -")
     private Property<String> idempotencyKey;
+
+    @Schema(title = "What writes, e.g. pipeline/ID", description = "Mzinga doesn't start a pipeline for its own changes.")
+    private Property<String> origin;
 
     @Schema(title = "Correlation ID of the event that started the run")
     private Property<String> correlationId;
@@ -84,9 +101,13 @@ public class Upsert extends Task implements RunnableTask<Upsert.Output> {
             runContext.render(collection).as(String.class).orElseThrow(),
             runContext.render(apiKey).as(String.class).orElseThrow(),
             runContext.render(records).as(String.class).orElse(null),
+            runContext.render(locale).as(String.class).orElse(null),
+            runContext.render(byId).as(Boolean.class).orElse(false)
+                ? runContext.render(saveAs).as(SaveAs.class).orElse(SaveAs.KEEP).name().toLowerCase(Locale.ROOT) : null,
             runContext.render(idempotencyKey).as(String.class).orElse(null),
-            runContext.render(correlationId).as(String.class).orElse(null),
-            runContext.render(hops).as(Integer.class).orElse(null),
+            new UpsertClient.Source(runContext.render(origin).as(String.class).orElse(null),
+                runContext.render(correlationId).as(String.class).orElse(null),
+                runContext.render(hops).as(Integer.class).orElse(null)),
             runContext.render(requestTimeout).as(Duration.class).orElseThrow()));
         runContext.logger().info("created {}, updated {}, deleted {}, not found {}, refused {}, already done {}",
             result.created, result.updated, result.deleted, result.notFound, result.failed, result.repeated);
@@ -96,6 +117,8 @@ public class Upsert extends Task implements RunnableTask<Upsert.Output> {
         return Output.builder().created(result.created).updated(result.updated).deleted(result.deleted)
             .notFound(result.notFound).failed(result.failed).error(result.error).build();
     }
+
+    public enum SaveAs { KEEP, DRAFT, PUBLISH }
 
     @Builder
     @Getter

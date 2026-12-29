@@ -88,7 +88,7 @@ final class FileClient implements AutoCloseable {
 
     /** @param form a file for the request, deleted by the caller */
     Result save(String collection, String id, String data, String name, String type, InputStream content, Path form,
-                String idempotencyKey, String correlationId, Integer hops) throws IOException, InterruptedException {
+                String idempotencyKey, UpsertClient.Source source) throws IOException, InterruptedException {
         UpsertClient.checkCollection(collection);
         UpsertClient.checkIdempotencyKey(idempotencyKey);
         JsonNode fields = data == null || data.isBlank() ? Rows.JSON.createObjectNode() : Rows.JSON.readTree(data);
@@ -111,7 +111,7 @@ final class FileClient implements AutoCloseable {
         }
         HttpRequest.Builder request = request(url + "/api/" + collection + "/save-file", true)
             .header("Content-Type", formType).POST(HttpRequest.BodyPublishers.ofFile(form));
-        UpsertClient.addContext(request, idempotencyKey, correlationId, hops);
+        UpsertClient.addContext(request, idempotencyKey, source);
         HttpResponse<InputStream> answer = http.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
         try (InputStream body = answer.body()) {
             byte[] bytes = body.readNBytes(MAX_ANSWER);

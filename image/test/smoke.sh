@@ -123,11 +123,11 @@ check "email: received" 1 "$(docker exec $n-kestra curl -s http://mail:8025/api/
 check "mzinga: flow accepted" 200 "$(create <<'Y'
 id: mzinga
 namespace: smoke
-tasks: [{id: t, type: io.mzinga.plugin.kestra.Upsert, url: "http://mail:8025", collection: contacts, apiKey: "{{ secret('BROKER') }}", records: '{"code": "1"}', idempotencyKey: "{{ execution.id }}", failOnRefusal: false}]
-outputs: [{id: error, type: STRING, value: "{{ outputs.t.error }}"}]
+tasks: [{id: t, type: io.mzinga.plugin.kestra.Upsert, url: "http://mail:8025", collection: contacts, apiKey: "{{ secret('BROKER') }}", records: '{"code": "1"}', idempotencyKey: "{{ execution.id }}", failOnRefusal: false}, {id: byId, type: io.mzinga.plugin.kestra.Upsert, url: "http://mail:8025", collection: stories, apiKey: "{{ secret('BROKER') }}", records: '{"id": "1"}', byId: true, saveAs: DRAFT, locale: it, origin: pipeline/smoke, failOnRefusal: false}, {id: texts, type: io.mzinga.plugin.kestra.Translation, operation: TEXTS, url: "http://mail:8025", collection: stories, apiKey: "{{ secret('BROKER') }}", request: '{"id": "1"}', origin: pipeline/smoke, failOnRefusal: false}]
+outputs: [{id: error, type: STRING, value: "{{ outputs.t.error }} {{ outputs.byId.error }} {{ outputs.texts.error }}"}]
 Y
 )"
-check "mzinga: calls the server and reports its answer" 1 "$(run mzinga | jq -r '.outputs.error | if test("404") then 1 else . end')"
+check "mzinga: calls the server and reports its answer" 1 "$(run mzinga | jq -r '.outputs.error | if ([scan("404")] | length) == 3 then 1 else . end')"
 
 # Mailpit's API: a list with an offset, like many others. One mail was sent above.
 check "pages: flows accepted" "200 200" "$(create <<'Y'
@@ -219,6 +219,20 @@ clouds=$(run clouds)
 check "clouds: S3 there and back" ciao "$(jq -r .outputs.text <<<"$clouds")"
 check "clouds: Azure, Alibaba and Google run, and fail" "WARNING WARNING WARNING" \
   "$(jq -r '[.taskRunList[]|select(.taskId|test("azure|alibaba|google")).state.current]|join(" ")' <<<"$clouds")"
+
+# Data lakes: there is no server for them here. Each driver must load, try to connect and say why it can't, without the secret.
+check "data lakes: flow accepted" 200 "$(create <<Y
+id: lakes
+namespace: smoke
+tasks:
+  - {id: trino, type: io.kestra.plugin.jdbc.trino.Query, allowFailure: true, url: "jdbc:trino://mail:8025/a/b", username: u, sql: SELECT 1}
+  - {id: databricks, type: io.kestra.plugin.databricks.sql.Query, allowFailure: true, host: no-such-host.invalid, httpPath: /sql/1.0/warehouses/a, accessToken: "{{ secret('BROKER') }}", sql: SELECT 1}
+  - {id: fabric, type: io.kestra.plugin.microsoft.fabric.warehouse.Query, allowFailure: true, sqlEndpointId: a, warehouseId: b, tenantId: 00000000-0000-0000-0000-000000000000, clientId: c, clientSecret: "{{ secret('BROKER') }}", sql: SELECT 1}
+Y
+)"
+lakes=$(run lakes)
+check "data lakes: Trino, Databricks and Fabric run, and fail" "trino WARNING databricks WARNING fabric WARNING" \
+  "$(jq -r '[.taskRunList[]|"\(.taskId) \(.state.current)"]|join(" ")' <<<"$lakes")"
 
 # The mail server stands in for an AI provider: it answers 404.
 check "ai: flows accepted" "200 200 200" "$(for t in 'completion.ChatCompletion, messages: [{type: USER, content: hi}]' \

@@ -78,6 +78,9 @@ public class SaveFile extends Task implements RunnableTask<SaveFile.Output> {
     @Schema(title = "The same key saves only once", description = "1 to 120 letters, digits and . _ : -")
     private Property<String> idempotencyKey;
 
+    @Schema(title = "What writes, e.g. pipeline/ID", description = "Mzinga doesn't start a pipeline for its own changes.")
+    private Property<String> origin;
+
     @Schema(title = "Correlation ID of the event that started the run")
     private Property<String> correlationId;
 
@@ -107,8 +110,9 @@ public class SaveFile extends Task implements RunnableTask<SaveFile.Output> {
                 runContext.render(contentType).as(String.class).filter(t -> !t.isBlank()).orElse(FileNames.typeOf(fileName)),
                 content, runContext.workingDir().createTempFile(),
                 runContext.render(idempotencyKey).as(String.class).orElse(null),
-                runContext.render(correlationId).as(String.class).orElse(null),
-                runContext.render(hops).as(Integer.class).orElse(null));
+                new UpsertClient.Source(runContext.render(origin).as(String.class).orElse(null),
+                    runContext.render(correlationId).as(String.class).orElse(null),
+                    runContext.render(hops).as(Integer.class).orElse(null)));
         } catch (IllegalStateException | IllegalArgumentException e) {
             result = FileClient.Result.refused(TaskFiles.finalError(e, fail));
         }

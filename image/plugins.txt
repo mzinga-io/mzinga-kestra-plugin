@@ -11,3 +11,6 @@ io.kestra.plugin:plugin-aws
 io.kestra.plugin:plugin-gcp
 io.kestra.plugin:plugin-azure
 io.kestra.plugin:plugin-alibaba
+io.kestra.plugin:plugin-databricks
+io.kestra.plugin:plugin-microsoft-fabric
+io.kestra.plugin:plugin-jdbc-trino
